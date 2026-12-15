@@ -145,6 +145,12 @@ export default [
   "desc": "Convert bytes between formats"
  },
  {
+  "id": "contribute",
+  "group": "Dev",
+  "title": "Contribute",
+  "desc": "Suggest a tool or a fix, or build one and send a pull request"
+ },
+ {
   "id": "conv-json",
   "group": "Dev",
   "title": "JSON formatter",
