@@ -6,7 +6,7 @@ import { publicSchema } from "./agent/schema.js";
 
 export const ASK_MODEL = "@cf/zai-org/glm-5.3";
 // Read tools only. Order = what people ask most.
-export const ASK_TOOLS = ["get_trending", "get_new_coins", "search_coins", "get_coin", "token_check", "get_holders", "get_dev_history", "check_can_sell", "get_prices", "get_sol_price", "swap_quote", "get_price_history"];
+export const ASK_TOOLS = ["get_trending", "get_new_coins", "search_coins", "get_coin", "token_check", "get_holders", "get_dev_history", "check_can_sell", "get_prices", "get_sol_price", "swap_quote", "get_price_history", "get_github_fees"];
 const MAX_TURNS = 12, MAX_CHARS = 1500, MAX_ROUNDS = 4, MAX_RESULT = 6000;
 
 const system = () => `You are edgekit's assistant on edgekit.app, a free site with every Solana tool in one place. Today is ${new Date().toISOString().slice(0, 10)}.
@@ -37,7 +37,10 @@ function readModel(r) {
 const usd = (n) => "$" + (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : Math.abs(n) >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : Math.abs(n) >= 1 ? n.toFixed(2) : String(+n.toPrecision(3)));
 export function readable(v, k = "") {
   if (Array.isArray(v)) return v.map((x) => readable(x, k));
+  // GitHub fee coins: pending is raw units of the quote; for SOL write it out like the lamports fields.
+  if (v && typeof v === "object" && !Array.isArray(v) && v.quote === "So11111111111111111111111111111111111111112" && /^\d+$/.test(String(v.pending))) v = { ...v, pending: `${(Number(v.pending) / 1e9).toFixed(4)} SOL` };
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([kk, x]) => [kk, readable(x, kk)]));
+  if (/lamports$/i.test(k) && /^\d+$/.test(String(v))) return `${(Number(v) / 1e9).toFixed(4)} SOL`;
   if (typeof v !== "number" || !Number.isFinite(v)) return v;
   if (/^(mcap|fdv|liquidity|vol|buyVol|sellVol|vol\w*|price|usd|marketCap)$/i.test(k)) return usd(v);
   if (/^(change\w*|top10|dev|devBalance|organic\w*)$/i.test(k)) return `${+v.toFixed(2)}%`;

@@ -487,6 +487,73 @@ async function readMeta(env, origin, uri) {
   return obj.json();
 }
 
+// ---------- GitHub fee accounts ----------
+// SharingConfig (pump fee program, 1024 bytes): 8 disc, bump @8, version @9, status @10 (0 paused, 1 active), mint @11,
+// admin @43, adminRevoked @75, vec len u32 @76, then shareholders of 34 bytes (address, u16 bps) from byte 80.
+// The program leaves old shareholder bytes behind when a split gets shorter, so only slots below the length count
+// (money review GITHUB-PUSH P1).
+const SHARING_DISC = "dBH23jPD3C6"; // base58 of the IDL discriminator [216, 74, 9, 0, 56, 140, 93, 75]
+export const shareholderOffset = (i) => 80 + 34 * i;
+// b64 = the account from byte 10 (the scan's dataSlice). Null when slot i is past the live list.
+export function readShare(b64, i) {
+  const d = Buffer.from(b64, "base64");
+  if (d.length < shareholderOffset(i) + 34 - 10 || d.readUInt32LE(76 - 10) <= i) return null;
+  return { mint: new PublicKey(d.subarray(1, 33)).toBase58(), bps: d.readUInt16LE(shareholderOffset(i) + 32 - 10), active: d[0] === 1, editable: d[75 - 10] === 0 };
+}
+// A whole SharingConfig account (base64) -> { status, mint, editable, shareholders: [{ address, bps }] }, or null.
+export function readConfig(b64) {
+  const d = Buffer.from(b64 || "", "base64");
+  if (d.length < 80 || !d.subarray(0, 8).equals(Buffer.from([216, 74, 9, 0, 56, 140, 93, 75]))) return null;
+  const n = d.readUInt32LE(76);
+  if (n > 10 || d.length < shareholderOffset(n)) return null;
+  return { active: d[10] === 1, mint: new PublicKey(d.subarray(11, 43)).toBase58(), editable: d[75] === 0,
+    shareholders: Array.from({ length: n }, (_, i) => ({ address: new PublicKey(d.subarray(shareholderOffset(i), shareholderOffset(i) + 32)).toBase58(), bps: d.readUInt16LE(shareholderOffset(i) + 32) })) };
+}
+// Lookup: the fee account's SOL and the coins whose live split pays it. 10 scans; shared 60 s cache (Cache API, keyed
+// by fee account) so a busy page or many visitors cost one scan a minute (review L1).
+const GH_CACHE = (P) => new Request(`https://cache.edgekit.internal/gh-fees/${P}`);
+async function githubFees(env, u) {
+  const P = socialFeePda(String(u.id), Platform.GitHub).toBase58(), cache = globalThis.caches?.default;
+  const hit = cache && (await cache.match(GH_CACHE(P)).catch(() => null));
+  if (hit) return { ...(await hit.json()), github: u };
+  const scan = (i) => rpcCall(env, "getProgramAccounts", [PUMP_FEE_PROGRAM_ID.toBase58(), { encoding: "base64", dataSlice: { offset: 10, length: shareholderOffset(i) + 34 - 10 }, filters: [{ memcmp: { offset: 0, bytes: SHARING_DISC } }, { memcmp: { offset: shareholderOffset(i), bytes: P } }] }])
+    .then((l) => l.map((a) => readShare(a.account.data[0], i)).filter(Boolean));
+  let acct, shares;
+  try {
+    [acct, shares] = await Promise.all([
+      rpcCall(env, "getAccountInfo", [P, { encoding: "base64", commitment: "confirmed" }]).then((r) => r.value),
+      Promise.all(Array.from({ length: 10 }, (_, i) => scan(i))).then((l) => l.flat()),
+    ]);
+  } catch (e) { throw new HttpError(502, "Couldn't read this GitHub account's fees from Solana. Try again in a moment.", `github fees: ${e?.message}`); }
+  const exists = acct?.owner === PUMP_FEE_PROGRAM_ID.toBase58();
+  const rent = exists ? BigInt(await rpcCall(env, "getMinimumBalanceForRentExemption", [Buffer.from(acct.data[0], "base64").length])) : 0n;
+  const waiting = exists ? BigInt(acct.lamports) - rent : 0n;
+  const all = [...new Map(shares.filter((x) => x.active).map((x) => [x.mint, x])).values()], list = all.slice(0, 60);
+  const meta = await tokenMeta(env, list.map((c) => c.mint));
+  const v = {
+    account: P, exists, waitingLamports: (waiting > 0n ? waiting : 0n).toString(),
+    coins: list.map((c) => ({ mint: c.mint, bps: c.bps, editable: c.editable, symbol: meta.get(c.mint)?.symbol || null, name: meta.get(c.mint)?.name || null, icon: meta.get(c.mint)?.icon || null })),
+    totalCoins: all.length,
+  };
+  if (cache) await cache.put(GH_CACHE(P), new Response(JSON.stringify(v), { headers: { "content-type": "application/json", "cache-control": "max-age=60" } })).catch(() => {});
+  return { ...v, github: u };
+}
+// One coin, checked against the chain (not the cached list): its live split must pay this fee account and be active.
+async function githubCoin(env, P, mint) {
+  const M = new PublicKey(mint);
+  let cfgA, bcA;
+  try { [cfgA, bcA] = (await rpcCall(env, "getMultipleAccounts", [[feeSharingConfigPda(M).toBase58(), bondingCurvePda(M).toBase58()], { encoding: "base64", commitment: "confirmed" }])).value; }
+  catch (e) { throw new HttpError(502, "Couldn't read this coin from Solana. Try again in a moment.", `github coin: ${e?.message}`); }
+  const cfg = cfgA?.owner === PUMP_FEE_PROGRAM_ID.toBase58() ? readConfig(cfgA.data[0]) : null;
+  const share = cfg?.shareholders.find((x) => x.address === P);
+  if (!cfg || cfg.mint !== mint || !share) throw new HttpError(400, "That coin doesn't send fees to this GitHub account.");
+  if (!cfg.active) throw new HttpError(400, "This coin's fee split is paused, so its fees can't be pushed right now.");
+  let quote = SOL_MINT;
+  try { const bc = PUMP_SDK.decodeBondingCurve({ ...bcA, data: Buffer.from(bcA.data[0], "base64") }); if (bc.quoteMint && !bc.quoteMint.equals(PublicKey.default)) quote = bc.quoteMint.toBase58(); }
+  catch { throw new HttpError(400, "That isn't a pump.fun coin we can read."); }
+  return { mint, quote, bps: share.bps, editable: cfg.editable, recipients: cfg.shareholders.length };
+}
+
 // ---------- routes ----------
 export async function launch(req, env, url, { body, limited, refuseBlocked, json }) {
   const path = url.pathname, method = req.method, origin = url.origin;
@@ -674,6 +741,44 @@ export async function launch(req, env, url, { body, limited, refuseBlocked, json
     let problem = null;
     for (const tx of txs) { checkTx(tx, wallet); problem ||= (await simulate(env, tx, wallet)).problem; }
     return json({ ...out, transactions: txs, problem });
+  }
+
+  // GitHub fees: what a GitHub person's pump.fun fee account holds, which coins pay it, one coin's pending fees, and a
+  // permissionless push of a coin's fees to its recipients. The claim itself needs pump.fun's sign-in (it co-signs).
+  // Modes: {github} lookup; {github, mint} one coin's pending; {github, mint, wallet, build} the push.
+  if (path === "/api/launch/github" && method === "POST") {
+    await limited(env, req, "launch-github");
+    const b = await body(req);
+    const login = githubLogin(b.github);
+    if (!GH_LOGIN.test(login)) throw new HttpError(400, "Type a GitHub username, like @torvalds.");
+    if (!b.mint && env.AIRL) { const { success } = await env.AIRL.limit({ key: `gh:${req.headers.get("cf-connecting-ip") || "local"}` }); if (!success) throw new HttpError(429, "Slow down a little and try again in a minute."); }
+    const u = await githubUser(env, login);
+    if (!b.mint) return json(await githubFees(env, u));
+    const P = socialFeePda(String(u.id), Platform.GitHub).toBase58(), mint = addr(b.mint, "coin");
+    const coin = await githubCoin(env, P, mint), sdk = sdkFor(env), M = new PublicKey(mint), sol = coin.quote === SOL_MINT;
+    if (!b.build) {
+      // SOL coins: pump.fun's own minimum check (one simulation). Token-paired coins: the push's simulation decides (review P3).
+      if (!sol) return json({ ...coin, pending: null, ready: null });
+      try { const f = await sdk.getMinimumDistributableFee(M); return json({ ...coin, pending: f.distributableFees.toString(), ready: !!f.canDistribute }); }
+      catch (e) { throw new HttpError(502, "Couldn't read this coin's pending fees. Try again in a moment.", `min fee: ${e?.message}`); }
+    }
+    refuseBlocked(env, req);
+    const wallet = addr(b.wallet, "wallet"), W = new PublicKey(wallet);
+    if (sol) {
+      const f = await sdk.getMinimumDistributableFee(M).catch(() => null);
+      if (f && !f.canDistribute) throw new HttpError(400, "Not enough fees have built up on this coin to push yet. pump.fun sets a small minimum.");
+    }
+    let ixs;
+    try { ({ instructions: ixs } = await sdk.buildDistributeCreatorFeesInstructions(M, sol ? { payer: W } : { payer: W, quoteMint: new PublicKey(coin.quote) })); }
+    catch (e) { throw new HttpError(502, "Couldn't build the fee push. Try again in a moment.", `distribute: ${e?.message}`); }
+    // The distribution must pay this GitHub account (review P1: never push a coin that only looked like it pays them).
+    if (!ixs.at(-1)?.keys.some((k) => k.pubkey.toBase58() === P)) throw new HttpError(409, "That coin's fee split doesn't pay this GitHub account any more. Nothing was built.");
+    const tx = trySerialize([ComputeBudgetProgram.setComputeUnitLimit({ units: TOKEN_CU }), ...ixs], wallet, await blockhash(env));
+    if (tx == null) throw new HttpError(400, "This coin splits its fees too many ways to push in one transaction from here. Push it on pump.fun.");
+    checkTx(tx, wallet);
+    const sim = await simulate(env, tx, wallet);
+    // costLamports: what the pusher's wallet pays (network fee, plus token-account rent on token-paired coins, review P2).
+    return json({ ...coin, transaction: tx, problem: sim.problem, costLamports: sim.cost });
   }
 
   throw new HttpError(404, "Not found.");

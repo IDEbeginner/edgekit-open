@@ -597,4 +597,105 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
       }
     },
   });
+  // ---------------- GitHub fees ----------------
+  // Look up a GitHub person's pump.fun fee account, see what's waiting and which coins pay it, and push a coin's pending
+  // fees into it (permissionless; anyone's wallet pays the network fee). The claim itself is pump.fun's: sign in with GitHub.
+  const GH_CSS = `<style id="gh-css">
+    .gh-form{display:flex;gap:8px}.gh-form .input{flex:1;min-width:0}
+    .gh-who{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    .gh-who img{width:44px;height:44px;border-radius:50%;background:var(--g2)}
+    .gh-who b{font-size:16px}.gh-who a{color:var(--muted);font-size:13px}
+    .gh-coin{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+    .gh-coin:first-of-type{margin-top:8px}
+    .gh-coin .gh-c-main{flex:1;min-width:0}.gh-coin .gh-c-sub{font-size:12.5px;color:var(--muted)}
+    .gh-coin .btn{flex:none}
+  </style>`;
+  B.tool({
+    id: "github-fees", group: "Launch", title: "GitHub fees", desc: "See and push pump.fun fees sent to a GitHub account", icon: "github", order: 25,
+    render(root, arg) {
+      if (!document.getElementById("gh-css")) document.head.insertAdjacentHTML("beforeend", GH_CSS);
+      // #/github-fees/<login> opens that account (shareable); otherwise the last one looked up.
+      const last = (arg && decodeURIComponent(arg)) || B.store.get("ghFeesLast", "");
+      root.innerHTML = `
+        <h1 class="page-h">GitHub fees</h1>
+        <p class="page-sub">pump.fun coins can send creator fees to a GitHub account. Type a GitHub username to see what's waiting for them, which coins pay them, and push any coin's pending fees into their account.</p>
+        <div class="tool-narrow"><form class="gh-form card"><input class="input" id="ghUser" placeholder="GitHub username, like @torvalds" autocomplete="off" spellcheck="false" value="${esc(last)}" aria-label="GitHub username"><button class="btn" type="submit">${icon("search")}Check</button></form><div id="ghOut"></div></div>`;
+      const out = $("#ghOut", root), input = $("#ghUser", root);
+      $(".gh-form", root).onsubmit = (e) => { e.preventDefault(); look(input.value); };
+      if (last) look(last);
+
+      async function look(v) {
+        const login = String(v || "").trim().replace(/^@/, "").replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "").replace(/\/+$/, "");
+        if (!login) return;
+        B.store.set("ghFeesLast", login);
+        input.value = login;
+        history.replaceState(null, "", `#/github-fees/${encodeURIComponent(login)}`);
+        out.innerHTML = `<div class="card" style="margin-top:12px">${B.skeleton(3)}</div>`;
+        let r;
+        try { await B.config(); r = await B.post("/api/launch/github", { github: login }); }
+        catch (e) { if (B.alive(root)) out.innerHTML = `<div class="notice err" style="margin-top:12px">${icon("circle-alert")}<div>${esc(e.message)}</div></div>`; return; }
+        if (B.alive(root)) paint(r);
+      }
+
+      function paint(r) {
+        const u = r.github, waiting = BigInt(r.waitingLamports || "0");
+        out.innerHTML = `
+          <div class="card ln-card" style="margin-top:12px">
+            <div class="gh-who"><img src="https://github.com/${encodeURIComponent(u.login)}.png?size=88" alt=""><div><b>${esc(u.login)}</b><br><a href="https://github.com/${encodeURIComponent(u.login)}" target="_blank" rel="noopener">github.com/${esc(u.login)}</a></div></div>
+            <span class="label">Waiting in their fee account</span>
+            <div class="big">${fmt.sol(waiting.toString(), 6)} SOL</div>
+            <div class="kv"><span>Fee account</span>${B.copyBtn(r.account)}</div>
+            <div class="kv"><span>Share this page</span>${B.copyBtn(`${location.origin}/#/github-fees/${encodeURIComponent(u.login)}`, "Copy link")}</div>
+            ${r.exists ? "" : `<div class="note">This GitHub account has no pump.fun fee account yet. It's made the first time a coin's fees are set to go to them.</div>`}
+            <div class="notice" style="margin-top:12px">${icon("info")}<div>Only ${esc(u.login)} can claim, by signing in to pump.fun with this GitHub account. pump.fun co-signs every GitHub claim, so no other site can do the claim itself.</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <span class="label">Coins that pay ${esc(u.login)} (${r.totalCoins > r.coins.length ? `${r.coins.length} of ${r.totalCoins}` : r.coins.length})</span>
+            ${r.coins.length ? r.coins.map((c) => `<div class="gh-coin" data-mint="${esc(c.mint)}">${c.icon ? B.avatar(c) : ""}<div class="gh-c-main"><div><b>${esc(c.symbol ? `$${c.symbol}` : fmt.short(c.mint))}</b> <span class="muted">${(c.bps / 100).toFixed(c.bps % 100 ? 2 : 0)}% to ${esc(u.login)}${c.editable ? " · split can still change" : ""}</span></div><div class="gh-c-sub">Not checked yet</div></div>
+              ${B.cfg.blocked ? "" : `<button class="btn btn-sm btn-ghost" data-check>Check</button>`}</div>`).join("")
+              : `<div class="empty">No coins send fees to this GitHub account yet. You can launch one that does from <a href="#/create">Launch on pump.fun</a>.</div>`}
+          </div>
+          ${fine("Pushing moves a coin's pending creator fees to everyone in its fee split, in the shares its creator set. Anyone can push; the money goes to the recipients, not to you. Your wallet pays the network fee, and on coins paired with a token also a small deposit for recipients' token accounts. You see the cost before you sign.")}`;
+        out.querySelectorAll(".gh-coin").forEach((row) => {
+          const btn = row.querySelector("button");
+          if (btn) btn.onclick = () => (btn.dataset.check != null ? check(row, r) : push(btn, r, row.dataset.mint));
+        });
+        // Pending amounts for the first few coins, one at a time (each is a simulation on our side).
+        (async () => { for (const row of [...out.querySelectorAll(".gh-coin")].slice(0, 6)) { if (!B.alive(root) || !row.isConnected) return; await check(row, r); } })();
+      }
+
+      async function check(row, r) {
+        const sub = row.querySelector(".gh-c-sub"), btn = row.querySelector("button"), c = r.coins.find((x) => x.mint === row.dataset.mint);
+        sub.textContent = "Checking…"; if (btn) btn.disabled = true;
+        try {
+          const p = await B.post("/api/launch/github", { github: r.github.login, mint: c.mint });
+          if (p.quote !== SOL.mint) sub.textContent = "Paired with a token. Push to see what's waiting.";
+          else if (!p.ready) sub.textContent = `${fmt.sol(p.pending || "0", 4)} SOL waiting, below pump.fun's minimum to push`;
+          else { const mine = (BigInt(p.pending) * BigInt(p.bps)) / 10000n; sub.textContent = `${fmt.sol(p.pending, 4)} SOL ready to push, ${fmt.sol(mine.toString(), 4)} SOL of it to ${r.github.login}`; }
+          if (btn) { const can = p.ready !== false; btn.disabled = !can; delete btn.dataset.check; btn.textContent = "Push"; btn.classList.toggle("btn-ghost", !can); }
+        } catch (e) { sub.textContent = e.message; if (btn) btn.disabled = false; }
+      }
+
+      function push(btn, r, mint) {
+        const wallet = window.wallet.address;
+        if (!wallet) return B.toast("Connect a wallet to push fees. Your wallet pays the network fee.", "err");
+        return B.busy(btn, async (step) => {
+          try {
+            step("Checking…");
+            const b = await B.post("/api/launch/github", { github: r.github.login, build: true, wallet, mint });
+            if (b.problem) return B.toast(b.problem, "err");
+            const cost = b.costLamports != null ? `${fmt.sol(b.costLamports, 6)} SOL` : "a small network fee";
+            const ok = await B.confirm({ title: "Push this coin's fees?", body: `This sends the coin's pending creator fees to the ${b.recipients} ${b.recipients === 1 ? "recipient" : "recipients"} in its fee split, including ${esc(r.github.login)}. Your wallet pays <b>${esc(cost)}</b>. None of the fees go to you.`, ok: "Push fees" });
+            if (!ok) return;
+            step("Approve in your wallet…");
+            const [signed] = await window.wallet.signAll([b.transaction]);
+            const sig = await B.sendSigned(signed, step);
+            B.toast("Fees pushed to the coin's fee recipients.", "ok", { href: B.solscan(sig), text: "View" });
+            if (B.alive(root)) look(r.github.login);
+          } catch (e) { B.fail(e); }
+        });
+      }
+    },
+  });
+
 })();

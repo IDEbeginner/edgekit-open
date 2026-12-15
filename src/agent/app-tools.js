@@ -313,6 +313,12 @@ export default [
   "desc": "Claim fees from your Meteora pools"
  },
  {
+  "id": "github-fees",
+  "group": "Launch",
+  "title": "GitHub fees",
+  "desc": "See and push pump.fun fees sent to a GitHub account"
+ },
+ {
   "id": "launchlab",
   "group": "Launch",
   "title": "Launch on LaunchLab",

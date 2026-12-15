@@ -216,6 +216,20 @@ export default [
     route: { method: "POST", path: "/api/launch/claim" },
   },
   {
+    name: "get_github_fees", title: "GitHub fees on pump.fun", group: "Token", kind: "read",
+    description: "pump.fun creator fees for a GitHub person. Without mint: their fee account, waitingLamports (SOL they can claim now, raw lamports), and coins (up to 60 of totalCoins) whose live, active fee split pays them, each with bps share and editable (the creator can still change the split). With mint: that one coin checked on chain: quote, bps, recipients, and for SOL coins pending (raw lamports, the whole coin's, split by bps) and ready (enough to push). Only the GitHub owner can claim, by signing in to pump.fun with GitHub. No transaction.",
+    input: obj({ github: { type: "string", minLength: 1, maxLength: 60, description: "GitHub username, like torvalds or @torvalds" }, mint: { ...mint("Optional: one coin to check"), description: "Optional: one coin to check" } }, ["github"]),
+    route: { method: "POST", path: "/api/launch/github" },
+  },
+  {
+    name: "github_fees_push_build", title: "Push a coin's fees to its GitHub recipients", group: "Token", kind: "transaction",
+    description: "Build the permissionless push of one coin's pending pump.fun creator fees to everyone in its fee split (the coin must pay the given GitHub person). The money goes to the recipients, not the signer. Returns transaction (unsigned base64), problem, recipients and costLamports: what the signing wallet pays (network fee, plus token-account rent for recipients on token-paired coins). Tell the user the cost before they sign.",
+    input: obj({ github: { type: "string", minLength: 1, maxLength: 60, description: "GitHub username the coin pays" }, mint: mint("The coin's mint"), wallet: wallet("The wallet that signs and pays the cost") }, ["github", "mint", "wallet"]),
+    route: { method: "POST", path: "/api/launch/github" },
+    map: (a) => ({ body: { ...a, build: true } }),
+    next: "If problem is null, tell the user costLamports, then sign transaction with the wallet only and send it once with send_transaction.",
+  },
+  {
     name: "pumpfun_claim_fees_build", title: "Build a pump.fun fee claim", group: "Token", kind: "transaction", destructive: true,
     description: "Build the claim of every creator fee waiting for a wallet on pump.fun (SOL and pair tokens). Returns the amounts, transactions (an array of unsigned base64, usually one) and problem.",
     input: obj({ wallet: wallet("The creator wallet that receives the fees"), quoteMints }, ["wallet"]),

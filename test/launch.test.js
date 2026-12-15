@@ -203,3 +203,20 @@ test("githubUser: when the API refuses, the id comes from github.com/<login>.png
     await assert.rejects(githubUser({}, "ghost-fb"), /no GitHub account/);
   } finally { globalThis.fetch = real; }
 });
+
+test("GitHub fees: shareholder offsets and the sliced read match the SharingConfig layout", async () => {
+  const { shareholderOffset, readShare } = await import("../src/launch.js");
+  const { PublicKey } = await import("@solana/web3.js");
+  assert.equal(shareholderOffset(0), 80);
+  assert.equal(shareholderOffset(9), 386);
+  // Build a full account: disc(8) bump version status mint(@11) admin(@43) revoked(@75) vec len(@76) shareholders(@80)
+  const mint = new PublicKey("CPELMkSnCQ9ycdTUKEKLNWgVPqyGPKM2wK57Sng8pump"), who = new PublicKey("DMF6AbJR6CRTBZ6fYwt8HybUY8TBcqzV4hxo218KU12K");
+  const d = Buffer.alloc(80 + 34 * 3);
+  mint.toBuffer().copy(d, 11); d.writeUInt32LE(3, 76);
+  for (const [i, bps] of [[0, 5000], [1, 3000], [2, 2000]].values()) { (i === 1 ? who : PublicKey.default).toBuffer().copy(d, 80 + 34 * i); d.writeUInt16LE(bps, 80 + 34 * i + 32); }
+  d[10] = 1; // active
+  const slice = d.subarray(10, shareholderOffset(1) + 34).toString("base64"); // what dataSlice returns for i = 1
+  assert.deepEqual(readShare(slice, 1), { mint: mint.toBase58(), bps: 3000, active: true, editable: true });
+  d.writeUInt32LE(1, 76); // the split shrank to one: slot 1 is a leftover
+  assert.equal(readShare(d.subarray(10, shareholderOffset(1) + 34).toString("base64"), 1), null);
+});
