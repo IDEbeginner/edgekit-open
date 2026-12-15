@@ -133,12 +133,6 @@ export default [
   "desc": "Buyers vs sellers on a coin's recent trades"
  },
  {
-  "id": "agents",
-  "group": "Dev",
-  "title": "AI agents",
-  "desc": "Use every edgekit tool from your AI agent over MCP or the API"
- },
- {
   "id": "conv-bytes",
   "group": "Dev",
   "title": "Base58 / hex / base64",
@@ -203,6 +197,12 @@ export default [
   "group": "Dev",
   "title": "Vanity address",
   "desc": "Grind a wallet address that starts or ends how you want"
+ },
+ {
+  "id": "agents",
+  "group": "Discover",
+  "title": "AI agents",
+  "desc": "Use every edgekit tool from your AI agent over MCP or the API"
  },
  {
   "id": "ask",

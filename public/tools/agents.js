@@ -33,7 +33,7 @@
   });
 
   B.tool({
-    id: "agents", group: "Dev", title: "AI agents", desc: "Use every edgekit tool from your AI agent over MCP or the API", icon: "bot", order: 5,
+    id: "agents", group: "Discover", title: "AI agents", desc: "Use every edgekit tool from your AI agent over MCP or the API", icon: "bot", order: 7,
     async render(root) {
       const o = location.origin, snips = SNIPPETS(o), names = Object.keys(snips);
       root.innerHTML = `<h1 class="page-h">AI agents</h1>
