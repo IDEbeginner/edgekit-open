@@ -2,6 +2,7 @@
 // frontend API for live streams and search. Both answered from Workers in spike S1. pump.fun's API is
 // unofficial: when it fails we fall back to Jupiter and say nothing is broken.
 import { HttpError } from "./http.js";
+import { rpcCall } from "./rpc.js";
 
 const JT = "https://api.jup.ag/tokens/v2";
 const PF = "https://frontend-api-v3.pump.fun";
@@ -68,9 +69,25 @@ export async function trending(env, w) {
   if (!WINDOWS.includes(w)) throw new HttpError(400, "Pick 5m, 1h, 6h or 24h.");
   const a = await getJson(`${JT}/toptrending/${w}?limit=100`, jh(env)).catch(() => { throw new HttpError(502, "Couldn't load trending coins. Try again in a moment."); });
   // shortcut: verified Meteora DBC tokens are project tokens (MET and the like), not memes; widen if others slip in.
-  return a.filter((t) => t.launchpad && isCoin(t) && !(t.launchpad === "met-dbc" && t.isVerified)).map((t) => trendRow(t, w)).slice(0, 60);
+  return fillIcons(env, a.filter((t) => t.launchpad && isCoin(t) && !(t.launchpad === "met-dbc" && t.isVerified)).map((t) => trendRow(t, w)).slice(0, 60));
 }
 
+// New coins: Jupiter's newest pools (only ~30) topped up with every trending window, kept if launched in the last 24 h,
+// newest first. Same row shape as trending, stats from window w.
+export async function newCoins(env, w) {
+  if (!WINDOWS.includes(w)) throw new HttpError(400, "Pick 5m, 1h, 6h or 24h.");
+  const lists = await Promise.allSettled([`recent`, ...WINDOWS.map((x) => `toptrending/${x}?limit=100`)].map((p) => getJson(`${JT}/${p}`, jh(env))));
+  if (lists.every((r) => r.status !== "fulfilled")) throw new HttpError(502, "Couldn't load new coins. Try again in a moment.");
+  const seen = new Set(), day = Date.now() - 86_400_000, out = [];
+  for (const r of lists) for (const t of r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []) {
+    if (!t?.id || seen.has(t.id) || !isCoin(t)) continue;
+    seen.add(t.id);
+    const made = Date.parse(t.firstPool?.createdAt || t.createdAt || "");
+    if (made > day) out.push(trendRow(t, w));
+  }
+  out.sort((x, y) => Date.parse(y.created) - Date.parse(x.created));
+  return fillIcons(env, out.slice(0, 150));
+}
 export async function feed(env, kind) {
   if (kind === "live") {
     const a = await getJson(`${PF}/coins/currently-live?limit=48&offset=0&includeNsfw=false`);
@@ -83,6 +100,17 @@ export async function feed(env, kind) {
   return a.slice(0, 48).map(fromJup);
 }
 
+// Coins whose feed row has no image: read it from the coin's on-chain metadata (Helius DAS, one batched call). Best effort.
+export async function fillIcons(env, list) {
+  const need = list.filter((c) => !c.icon && c.mint).slice(0, 100);
+  if (!need.length) return list;
+  try {
+    const got = await rpcCall(env, "getAssetBatch", { ids: need.map((c) => c.mint) });
+    const byId = new Map((got || []).filter(Boolean).map((a) => [a.id, a.content?.links?.image || a.content?.files?.find((x) => /^image\//.test(x?.mime || ""))?.uri || a.content?.files?.[0]?.uri || null]));
+    for (const c of need) { const u = byId.get(c.mint); if (typeof u === "string" && /^https:\/\//.test(u)) c.icon = u; }
+  } catch {}
+  return list;
+}
 export async function search(env, q) {
   q = String(q || "").trim().slice(0, 64);
   if (!q) return [];
@@ -97,7 +125,7 @@ export async function search(env, q) {
     out.push(j ? { ...fromPump(c), ...stripNull(fromJup(j)) } : fromPump(c)); seen.add(c.mint);
   }
   for (const t of jmap.values()) if (!seen.has(t.id)) out.push(fromJup(t));
-  return out.slice(0, 16);
+  return fillIcons(env, out.slice(0, 16));
 }
 const stripNull = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
 

@@ -52,7 +52,8 @@
     "met-dbc": { n: "Meteora", logo: "meteora", url: null },
     "jup-studio": { n: "Jupiter Studio", logo: "jup", url: null },
   };
-  const lpOf = (k) => LP[k] || { n: String(k || "launchpad"), logo: null, url: null };
+  // Unknown launchpad names still get the family logo (raydium-cpmm -> Raydium) but open our coin page.
+  const lpOf = (k) => LP[k] || { n: String(k || "launchpad").replace(/^./, (x) => x.toUpperCase()), logo: [["raydium", "raydium"], ["met", "meteora"], ["jup", "jup"], ["bonk", "bonk"], ["pump", "pump"], ["stonk", "stonk"]].find(([p]) => String(k || "").toLowerCase().includes(p))?.[1] || null, url: null };
   const lpBadge = (lp) => lp.logo
     ? `<img class="tr-lp" src="/lp/${lp.logo}.png" alt="${esc(lp.n)}" title="${esc(lp.n)}" width="18" height="18">`
     : `<span class="tr-lp tr-lp-x" title="${esc(lp.n)}">${esc(lp.n[0].toUpperCase())}</span>`;
@@ -93,6 +94,16 @@
     .tr-chip.good{color:var(--up);box-shadow:0 0 0 1px color-mix(in srgb,var(--up) 45%,transparent)}
     .tr-chip.bad{color:var(--down);box-shadow:0 0 0 1px color-mix(in srgb,var(--down) 45%,transparent)}
     .tr-lbl{display:none}
+    .tr-filt{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+    .tr-filt .tr-q{max-width:420px}
+    .tr-lps{display:flex;gap:6px;flex-wrap:wrap}
+    .tr-lpc{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;box-shadow:0 0 0 1px var(--line2);background:none;color:var(--muted);font:500 12.5px inherit;cursor:pointer}
+    .tr-lpc img{width:16px;height:16px;border-radius:50%}
+    .tr-lpc.on{color:var(--text);box-shadow:0 0 0 1.5px var(--accent,#9945ff);background:var(--g1)}
+    .tr-more summary{cursor:pointer;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:6px;list-style:none}
+    .tr-more summary::-webkit-details-marker{display:none}
+    .tr-more .tr-fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px;align-items:end}
+    .tr-more label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--faint)}
     @media (max-width:900px){
       .tr-head{display:none}
       .tr-sortm{display:flex;flex-wrap:wrap}
@@ -103,11 +114,21 @@
       .tr-av .av{width:44px;height:44px}
     }
   </style>`;
-  B.trendTable = (host, root, { limit = 0 } = {}) => {
+  B.trendTable = (host, root, { limit = 0, url = "/api/trending", filters = false, empty = "No memecoins trending in this window yet. Try a longer one." } = {}) => {
     let w = B.store.get("trendW", "1h"), timer, last = [], sort = null; // sort: { k, dir } where dir -1 = highest first
     const SORTS = { mcap: "Market cap", liquidity: "Liquidity", vol: "Volume" };
     const sh = (k) => `<button type="button" class="tr-sh" data-sort="${k}">${SORTS[k]}<span class="tr-arrow"></span></button>`;
-    host.innerHTML = `${TR_CSS}<div class="tr-bar"><div class="seg">${["5m", "1h", "6h", "24h"].map((k) => `<button data-w="${k}">${k.toUpperCase()}</button>`).join("")}</div><div class="tr-sortm"><span>Sort</span>${Object.keys(SORTS).map(sh).join("")}</div><span class="note tr-note"></span></div>
+    const fbar = filters ? `<div class="tr-filt"><input class="input tr-q" type="search" placeholder="Search a ticker, name or coin address (CA)" autocomplete="off" spellcheck="false" aria-label="Search coins">
+      <div class="tr-lps" role="group" aria-label="Launchpad"></div>
+      <details class="tr-more"><summary>${icon("sliders-horizontal")}<span>More filters</span><span class="tag info tr-fon" hidden>On</span></summary><div class="tr-fgrid">
+        <label>Min market cap<input class="input num" data-f="mcMin" placeholder="e.g. 10k" inputmode="decimal"></label>
+        <label>Max market cap<input class="input num" data-f="mcMax" placeholder="e.g. 5m" inputmode="decimal"></label>
+        <label>Min liquidity<input class="input num" data-f="liqMin" placeholder="e.g. 5k" inputmode="decimal"></label>
+        <label>Min volume<input class="input num" data-f="volMin" placeholder="e.g. 20k" inputmode="decimal"></label>
+        <label>Launched within<select class="input" data-f="age"><option value="">Any time</option><option value="300">5 minutes</option><option value="3600">1 hour</option><option value="21600">6 hours</option><option value="86400">24 hours</option></select></label>
+        <button type="button" class="btn btn-ghost btn-sm tr-reset">Clear filters</button>
+      </div></details></div>` : "";
+    host.innerHTML = `${TR_CSS}${fbar}<div class="tr-bar"><div class="seg">${["5m", "1h", "6h", "24h"].map((k) => `<button data-w="${k}">${k.toUpperCase()}</button>`).join("")}</div><div class="tr-sortm"><span>Sort</span>${Object.keys(SORTS).map(sh).join("")}</div><span class="note tr-note"></span></div>
       <div class="card tr-tbl"><div class="tr-head"><span>Coin</span><span>${sh("mcap")}</span><span>${sh("liquidity")}</span><span>${sh("vol")}</span><span>Txns</span><span>Token info</span></div><div class="tr-list">${skeleton(limit || 10)}</div></div>`;
     const listEl = $(".tr-list", host), note = $(".tr-note", host);
     const n = (x) => (x == null ? "–" : fmt.num(x));
@@ -139,10 +160,60 @@
           ${chip(safe ? "good" : "bad", safe ? "shield-check" : "shield-off", safe ? "Safe" : "Mint on", safe ? "Mint and freeze authority are revoked" : "The creator can still mint more or freeze wallets")}
         </div></div>`;
     };
+    // Filters (Trending and New coins pages). Amounts accept 10k, 1.5m, 2b.
+    const F = { q: "", lps: new Set(), mcMin: null, mcMax: null, liqMin: null, volMin: null, age: null };
+    const amt = (v) => { const m = String(v || "").trim().replace(/[$,\s]/g, "").match(/^(\d+(?:\.\d+)?)([kmb])?$/i); return m ? +m[1] * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || "").toLowerCase()] || 1) : null; };
+    const isCA = (q) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(q);
+    const pass = (c) => {
+      const q = F.q.replace(/^\$/, "").toLowerCase();
+      if (q && (isCA(F.q) ? c.mint !== F.q : !(String(c.symbol || "").toLowerCase().includes(q) || String(c.name || "").toLowerCase().includes(q)))) return false;
+      if (F.lps.size && !F.lps.has(c.launchpad || "")) return false;
+      if (F.mcMin != null && !(c.mcap >= F.mcMin)) return false;
+      if (F.mcMax != null && !(c.mcap <= F.mcMax)) return false;
+      if (F.liqMin != null && !(c.liquidity >= F.liqMin)) return false;
+      if (F.volMin != null && !(c.vol >= F.volMin)) return false;
+      if (F.age != null && !(c.created && (Date.now() - new Date(c.created)) / 1000 <= F.age)) return false;
+      return true;
+    };
+    const filtersOn = () => F.mcMin != null || F.mcMax != null || F.liqMin != null || F.volMin != null || F.age != null;
+    const paintLps = () => {
+      const box = $(".tr-lps", host);
+      if (!box) return;
+      const keys = [...new Set(last.map((c) => c.launchpad || ""))].sort((a, b) => (LP[b] ? 1 : 0) - (LP[a] ? 1 : 0) || a.localeCompare(b));
+      box.innerHTML = `<button type="button" class="tr-lpc ${F.lps.size ? "" : "on"}" data-lp="*">All launchpads</button>` + keys.map((k) => {
+        const lp = k ? lpOf(k) : { n: "No launchpad", logo: null };
+        return `<button type="button" class="tr-lpc ${F.lps.has(k) ? "on" : ""}" data-lp="${esc(k)}" aria-pressed="${F.lps.has(k)}">${lp.logo ? `<img src="/lp/${lp.logo}.png" alt="">` : ""}${esc(lp.n)}</button>`;
+      }).join("");
+    };
+    if (filters) {
+      const q = $(".tr-q", host);
+      q.oninput = () => { F.q = q.value.trim(); paint(); };
+      $(".tr-lps", host).onclick = (e) => {
+        const b = e.target.closest("[data-lp]"); if (!b) return;
+        const k = b.dataset.lp;
+        if (k === "*") F.lps.clear(); else if (F.lps.has(k)) F.lps.delete(k); else F.lps.add(k);
+        paintLps(); paint();
+      };
+      host.querySelectorAll("[data-f]").forEach((el) => (el.oninput = el.onchange = () => {
+        const k = el.dataset.f;
+        F[k] = k === "age" ? (el.value ? +el.value : null) : amt(el.value);
+        el.classList.toggle("bad", k !== "age" && el.value.trim() !== "" && F[k] == null);
+        $(".tr-fon", host).hidden = !filtersOn(); paint();
+      }));
+      $(".tr-reset", host).onclick = () => {
+        Object.assign(F, { q: "", mcMin: null, mcMax: null, liqMin: null, volMin: null, age: null }); F.lps.clear();
+        q.value = ""; host.querySelectorAll("[data-f]").forEach((el) => { el.value = ""; el.classList.remove("bad"); });
+        $(".tr-fon", host).hidden = true; paintLps(); paint();
+      };
+    }
     // Trending order until a column is picked; a click sorts highest first, the next click lowest first. Missing values go last.
     const paint = () => {
-      const list = sort ? [...last].sort((a, b) => (a[sort.k] == null) - (b[sort.k] == null) || sort.dir * ((a[sort.k] ?? 0) - (b[sort.k] ?? 0))) : last;
-      listEl.innerHTML = list.length ? list.map(row).join("") : `<div class="empty">No memecoins trending in this window yet. Try a longer one.</div>`;
+      const shown = filters ? last.filter(pass) : last;
+      const list = sort ? [...shown].sort((a, b) => (a[sort.k] == null) - (b[sort.k] == null) || sort.dir * ((a[sort.k] ?? 0) - (b[sort.k] ?? 0))) : shown;
+      listEl.innerHTML = list.length ? list.map(row).join("")
+        : filters && isCA(F.q) ? `<div class="empty">That coin isn't in this list. <a href="#/coin/${esc(F.q)}">Open its coin page</a></div>`
+        : `<div class="empty">${esc(last.length ? "No coins match these filters." : empty)}</div>`;
+      if (!limit && last.length) note.textContent = `${list.length === last.length ? last.length : `${list.length} of ${last.length}`} coins · updates every 30 seconds`;
       host.querySelectorAll("[data-sort]").forEach((b) => {
         const on = sort?.k === b.dataset.sort;
         b.classList.toggle("on", on);
@@ -150,16 +221,16 @@
         b.setAttribute("aria-label", `Sort by ${SORTS[b.dataset.sort]}${on ? (sort.dir < 0 ? ", highest first" : ", lowest first") : ""}`);
       });
     };
+    // (filters wired below)
     host.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => { const k = b.dataset.sort; sort = sort?.k === k ? { k, dir: -sort.dir } : { k, dir: -1 }; paint(); }));
     const load = async (quiet) => {
       host.querySelectorAll("[data-w]").forEach((b) => b.classList.toggle("on", b.dataset.w === w));
       if (!quiet) listEl.innerHTML = skeleton(limit || 10);
       try {
-        let list = await api(`/api/trending?w=${w}`);
+        let list = await api(`${url}?w=${w}`);
         if (!alive(root)) return;
         if (limit) list = list.slice(0, limit);
-        last = list; paint();
-        note.textContent = limit ? "Updates every 30 seconds" : `${list.length} coins · updates every 30 seconds`;
+        last = list; if (limit) note.textContent = "Updates every 30 seconds"; paintLps(); paint();
       } catch (e) { if (alive(root) && !quiet) { listEl.innerHTML = `<div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm tr-retry">Try again</button></div>`; $(".tr-retry", host).onclick = () => load(); } }
       clearTimeout(timer); timer = setTimeout(() => alive(root) && load(true), 30_000);
     };
@@ -179,10 +250,18 @@
     render(root) {
       root.innerHTML = `<h1 class="page-h">Trending</h1>
         <p class="page-sub">Memecoins with the most action right now, from pump.fun, StonkFun, Raydium LaunchLab, Meteora and other launchpads. Tap a coin to open it on its launchpad.</p><div id="trHost"></div>`;
-      B.trendTable($("#trHost", root), root);
+      B.trendTable($("#trHost", root), root, { filters: true });
     },
   });
-  feedPage({ id: "new", title: "New coins", desc: "The newest Solana tokens with a pool.", icon: "sparkles", order: 20, kinds: [["new", "New"]] });
+  B.tool({
+    id: "new", group: "Discover", title: "New coins", icon: "sparkles", order: 20,
+    desc: "Coins launched in the last 24 hours, newest first, with filters.",
+    render(root) {
+      root.innerHTML = `<h1 class="page-h">New coins</h1>
+        <p class="page-sub">Coins launched in the last 24 hours, newest first. Search a ticker or paste a CA, pick a launchpad, or filter by market cap, liquidity, volume and age. Tap a coin to open it on its launchpad.</p><div id="trHost"></div>`;
+      B.trendTable($("#trHost", root), root, { url: "/api/newcoins", filters: true, empty: "No new coins with trading yet. Try again in a minute." });
+    },
+  });
   feedPage({ id: "live", title: "Live on pump.fun", desc: "Coins streaming on pump.fun right now.", icon: "radio", order: 30, kinds: [["live", "Live"]] });
 
   // Coin page: #/coin/<mint>. Trade box comes from trade.js (B.swapBox) when present.

@@ -208,7 +208,7 @@ export default [
   "id": "new",
   "group": "Discover",
   "title": "New coins",
-  "desc": "The newest Solana tokens with a pool."
+  "desc": "Coins launched in the last 24 hours, newest first, with filters."
  },
  {
   "id": "trending",
