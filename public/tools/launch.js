@@ -188,10 +188,11 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
             </div>
             <details id="lnAdv"><summary class="ln-fold">${icon("sliders-horizontal")}<span>Advanced</span><span class="ln-fold-sub">Creator fee split</span><span class="tag info" id="lnSplitOn" hidden>Split on</span>${icon("chevron-down")}</summary>
               <div class="ln-adv-body">
-                <label class="check"><input type="checkbox" id="lnSplit"><span>Split creator fees with other wallets</span></label>
+                <label class="check"><input type="checkbox" id="lnSplit"><span>Send creator fees to other wallets or GitHub accounts</span></label>
                 <div id="lnSplitBox" hidden>
                   <div id="lnShares"></div>
-                  <div class="ln-foot"><button type="button" class="btn btn-ghost btn-sm" id="lnAdd">${icon("plus")}Add wallet</button><span class="num" id="lnTotal"></span></div>
+                  <div class="ln-foot"><button type="button" class="btn btn-ghost btn-sm" id="lnAdd">${icon("plus")}Add recipient</button><span class="num" id="lnTotal"></span></div>
+                  <div class="note">For a GitHub person, type @ and their username. They claim by signing in to pump.fun with GitHub.</div>
                   <div class="notice warn">${icon("circle-alert")}<div>Locked once set. You can't change it later.</div></div>
                 </div>
               </div>
@@ -332,9 +333,9 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
       function paintShares() {
         $("#lnShares", root).innerHTML = s.shares.map((r, i) => `
           <div class="ln-share">
-            <input class="input mono" data-a="${i}" value="${esc(r.a)}" placeholder="Wallet address" autocomplete="off" spellcheck="false" aria-label="Wallet ${i + 1}">
+            <input class="input mono" data-a="${i}" value="${esc(r.a)}" placeholder="Wallet or @github" autocomplete="off" spellcheck="false" aria-label="Recipient ${i + 1}: wallet address or GitHub username">
             <div class="ln-pct"><input class="input num" data-p="${i}" value="${esc(r.p)}" inputmode="decimal" aria-label="Share ${i + 1} percent"><span>%</span></div>
-            <button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" aria-label="Remove wallet ${i + 1}" ${s.shares.length <= 2 ? "disabled" : ""}>${icon("x")}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" aria-label="Remove recipient ${i + 1}" ${s.shares.length <= 1 ? "disabled" : ""}>${icon("x")}</button>
           </div>`).join("");
         $("#lnAdd", root).disabled = s.shares.length >= 10;
         paintTotal();
@@ -379,12 +380,16 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
         if (s.split) {
           const lib = window.LaunchLib;
           feeShares = s.shares.map((r, i) => {
-            if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(r.a)) throw new Error(`Wallet ${i + 1} isn't a valid address.`);
             const bps = lib.pctToBps(r.p);
-            if (!bps) throw new Error(`Give wallet ${i + 1} a share above 0%, with up to 2 decimals.`);
-            return { address: r.a, bps };
+            if (!bps) throw new Error(`Give recipient ${i + 1} a share above 0%, with up to 2 decimals.`);
+            // A wallet address, or a GitHub username (@name or a github.com link). "@" forces GitHub.
+            if (!r.a.startsWith("@") && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(r.a)) return { address: r.a, bps };
+            const gh = r.a.replace(/^@/, "").replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "").replace(/\/+$/, "");
+            if (/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(gh)) return { github: gh, bps };
+            throw new Error(`Recipient ${i + 1} isn't a wallet address or a GitHub username.`);
           });
-          if (new Set(feeShares.map((x) => x.address)).size !== feeShares.length) throw new Error("Each wallet can appear only once in the split.");
+          if (new Set(feeShares.map((x) => x.address || "gh:" + x.github.toLowerCase())).size !== feeShares.length) throw new Error("Each recipient can appear only once in the split.");
+          if (feeShares.length === 1 && feeShares[0].address === window.wallet.address) throw new Error("Creator fees already go to your wallet. Add another wallet or a GitHub account.");
           const total = feeShares.reduce((t, x) => t + x.bps, 0);
           if (total !== 10000) throw new Error(`The split must add up to 100% (it's ${total / 100}%).`);
         }
@@ -429,9 +434,9 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
                 <div class="kv"><span>Dev buy</span>${dev === "0" ? "<span>None</span>" : `<span class="num">up to ${amt(cap, pair)} ${esc(pair.symbol)}</span>`}</div>
                 ${dev !== "0" ? `<div class="kv"><span>You get about</span><span class="num">${tokenText(sm.tokens)} tokens (${pctOf(sm.tokens, sm.supply)})</span></div>` : ""}
                 ${r.buyTx ? `<div class="note">The dev buy is a second transaction, sent right after the launch (a ${esc(pair.symbol)} launch and buy don't fit in one). Someone could buy before it lands; if the price moves more than 1%, it fails and your ${esc(pair.symbol)} stays in your wallet.</div>` : ""}
-                <div class="kv"><span>Creator fees</span><span>${sm.feeShares ? `Split ${sm.feeShares.length} ways` : "All to you"}${sol ? "" : `, in ${esc(pair.symbol)}`}</span></div>
-                ${sm.feeShares ? `<ul class="ln-list">${sm.feeShares.map((x) => `<li class="kv"><span class="mono">${esc(fmt.short(x.address))}</span><span class="num">${x.bps / 100}%</span></li>`).join("")}</ul>
-                <div class="note">The fee split is ${r.buyTx ? "another" : "a second"} transaction, sent right after the launch, plus a little rent.</div>` : ""}
+                <div class="kv"><span>Creator fees</span><span>${sm.feeShares ? splitText(sm.feeShares) : "All to you"}${sol ? "" : `, in ${esc(pair.symbol)}`}</span></div>
+                ${sm.feeShares ? `<ul class="ln-list">${sm.feeShares.map(shareLi).join("")}</ul>
+                <div class="note">The fee split is ${r.buyTx ? "another" : "a second"} transaction, sent right after the launch, plus a little rent.${sm.feeShares.some((x) => x.github) ? " GitHub shares go to pump.fun's fee account for that GitHub user, who claims them by signing in to pump.fun with GitHub." : ""}</div>` : ""}
                 ${perm(`The name, ticker, image, pair${sm.feeShares ? " and fee split" : ""} can't be changed.`)}
               </div>`,
             });
@@ -486,7 +491,7 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
           ${!c.buyErr ? "" : c.buyErr.unknown
             ? `<div class="notice warn" id="lnBuyNote">${icon("circle-alert")}<div>The dev buy was sent but isn't confirmed yet, and it may still land. Don't buy again until it shows in your wallet's activity.${c.buyErr.sig ? ` <a href="${esc(B.solscan(c.buyErr.sig))}" target="_blank" rel="noopener">View it</a>` : ""}</div></div>`
             : `<div class="notice err">${icon("circle-alert")}<div>The dev buy didn't go through (${why(c.buyErr.text)}). Your coin is live. Check your wallet's activity before buying again from the coin page.</div></div>`}
-          <div class="kv"><span>Creator fees</span><span id="lnFeesRow">${c.feeShares ? (c.splitErr ? (c.splitErr.unknown ? "Split not confirmed yet" : "Split not set yet") : `Split ${c.feeShares.length} ways`) : "All to you"}</span></div>
+          <div class="kv"><span>Creator fees</span><span id="lnFeesRow">${c.feeShares ? (c.splitErr ? (c.splitErr.unknown ? "Split not confirmed yet" : "Split not set yet") : splitText(c.feeShares)) : "All to you"}</span></div>
           <div id="lnSplitErr"></div>
           <div class="sep"></div>
           <div class="links">
@@ -513,6 +518,10 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
   }
 
   // The create landed but the split didn't: offer to set it (once) from here.
+  // A split recipient as people read it: "GitHub @login" or a short wallet address.
+  const shareName = (x) => (x.github ? `GitHub @${x.github}` : fmt.short(x.address));
+  const shareLi = (x) => `<li class="kv">${x.github ? `<a href="https://github.com/${encodeURIComponent(x.github)}" target="_blank" rel="noopener">${esc(shareName(x))}</a>` : `<span class="mono">${esc(shareName(x))}</span>`}<span class="num">${x.bps / 100}%</span></li>`;
+  const splitText = (list) => (list.length === 1 ? `All to ${shareName(list[0])}` : `Split ${list.length} ways`);
   function paintSplitRetry(root, c) {
     const box = $("#lnSplitErr", root);
     box.innerHTML = `<div class="notice warn">${icon("circle-alert")}<div>${c.splitErr.unknown ? "The fee split was sent but isn't confirmed yet, and it may still land. If it doesn't show in your wallet's activity, set it here (a second try is refused if the first one landed)." : `The fee split didn't go through (${why(c.splitErr.text)}). Your coin is live and all creator fees go to you until you set it.`}<div class="ln-retry"><button class="btn btn-sm" id="lnRetry">${icon("split")}Set fee split</button></div></div></div>`;
@@ -520,7 +529,7 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
       try {
         await B.config();
         if (B.cfg.blocked) return B.toast("This isn't available in your region.", "err");
-        const ok = await B.confirm({ title: "Set the fee split?", ok: "Set split", body: `<div class="ln-review"><ul class="ln-list">${c.feeShares.map((x) => `<li class="kv"><span class="mono">${esc(fmt.short(x.address))}</span><span class="num">${x.bps / 100}%</span></li>`).join("")}</ul><div class="notice warn">${icon("circle-alert")}<div><b>Locked once set.</b> You can't change it later.</div></div></div>` });
+        const ok = await B.confirm({ title: "Set the fee split?", ok: "Set split", body: `<div class="ln-review"><ul class="ln-list">${c.feeShares.map(shareLi).join("")}</ul><div class="notice warn">${icon("circle-alert")}<div><b>Locked once set.</b> You can't change it later.</div></div></div>` });
         if (!ok) return;
         step("Checking…");
         const r = await B.post("/api/launch/feeshare", { wallet: window.wallet.address, mint: c.mint, feeShares: c.feeShares });
@@ -529,7 +538,7 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
         const [signed] = await window.wallet.signAll([r.feeShareTx]);
         const sig = await B.sendSigned(signed, step);
         B.toast("Fee split set.", "ok", { href: B.solscan(sig), text: "View" });
-        if (B.alive(root)) { box.innerHTML = `<div class="notice ok">${icon("check")}<div>Fee split set.</div></div>`; $("#lnFeesRow", root).textContent = `Split ${c.feeShares.length} ways`; }
+        if (B.alive(root)) { box.innerHTML = `<div class="notice ok">${icon("check")}<div>Fee split set.</div></div>`; $("#lnFeesRow", root).textContent = splitText(c.feeShares); }
       } catch (err) { B.fail(err); }
     });
   }

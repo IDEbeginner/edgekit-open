@@ -4,7 +4,7 @@
 import { Connection, PublicKey, Transaction, VersionedTransaction, ComputeBudgetProgram, SystemProgram } from "@solana/web3.js";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction, unpackMint, getExtensionData, ExtensionType, getScaledUiAmountConfig } from "@solana/spl-token";
 import BN from "bn.js";
-import { PUMP_SDK, OnlinePumpSdk, getBuyTokenAmountFromSolAmount, bondingCurvePda, feeSharingConfigPda, newBondingCurve, PUMP_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_AMM_PROGRAM_ID, QUOTE_CONTROL_PDA } from "@pump-fun/pump-sdk";
+import { PUMP_SDK, OnlinePumpSdk, getBuyTokenAmountFromSolAmount, bondingCurvePda, feeSharingConfigPda, newBondingCurve, PUMP_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_AMM_PROGRAM_ID, QUOTE_CONTROL_PDA, socialFeePda, Platform } from "@pump-fun/pump-sdk";
 import { HttpError, addr } from "./http.js";
 import { rpcCall, rpcUrl, SOL_MINT } from "./rpc.js";
 
@@ -98,22 +98,81 @@ export function quoteRefusal(e) {
 // What the stock filter groups: Jupiter's "stocks" tag, or a tokenized-stock issuer's name pattern.
 export const isStock = (t) => !!t && ((Array.isArray(t.tags) && t.tags.includes("stocks")) || /\bxStock\b|PreStocks|Backpack Securities|Ondo Tokenized/i.test(t.name || ""));
 
+// A fee split: 1 to 10 recipients, each a normal wallet or a GitHub person. A GitHub entry is paid into pump.fun's
+// GitHub fee account for that user id (socialFeePda(id, GitHub)), which they claim by signing in to pump.fun with GitHub.
+const GH_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+export const githubLogin = (v) => String(v ?? "").trim().replace(/^@/, "").replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "").replace(/\/+$/, "");
 export function validateShares(list, wallet) {
   if (list == null) return null;
-  if (!Array.isArray(list) || list.length < 2 || list.length > 10) throw new HttpError(400, "A fee split needs 2 to 10 wallets.");
+  if (!Array.isArray(list) || list.length < 1 || list.length > 10) throw new HttpError(400, "A fee split needs 1 to 10 recipients.");
   const seen = new Set();
   let sum = 0;
   const out = list.map((s) => {
+    if (!Number.isInteger(s?.bps) || s.bps < 1 || s.bps > 10_000) throw new HttpError(400, "Each recipient's share must be more than 0%.");
+    sum += s.bps;
+    if (s?.github != null) {
+      const login = githubLogin(s.github);
+      if (!GH_LOGIN.test(login)) throw new HttpError(400, `"${String(s.github).slice(0, 40)}" isn't a GitHub username.`);
+      if (seen.has("gh:" + login.toLowerCase())) throw new HttpError(400, "Each GitHub account can appear only once in the fee split.");
+      seen.add("gh:" + login.toLowerCase());
+      const e = { github: login, bps: s.bps };
+      // A reviewed split (the retry) carries the account the creator saw; resolveShares refuses if GitHub now says otherwise.
+      if (s.githubId != null) { if (!Number.isSafeInteger(s.githubId) || s.githubId < 1) throw new HttpError(400, "That GitHub account id isn't readable. Reload and try again."); e.githubId = s.githubId; }
+      if (s.address != null) e.address = addr(s.address, "fee split account");
+      return e;
+    }
     const a = addr(s?.address, "fee split wallet");
     if (!PublicKey.isOnCurve(new PublicKey(a).toBytes())) throw new HttpError(400, `${a.slice(0, 4)}…${a.slice(-4)} isn't a wallet address. Use normal wallets only.`);
     if (seen.has(a)) throw new HttpError(400, "Each wallet can appear only once in the fee split.");
     seen.add(a);
-    if (!Number.isInteger(s?.bps) || s.bps < 1 || s.bps > 10_000) throw new HttpError(400, "Each wallet's share must be more than 0%.");
-    sum += s.bps;
     return { address: a, bps: s.bps };
   });
   if (sum !== 10_000) throw new HttpError(400, `The fee split must add up to exactly 100% (it's ${sum / 100}%).`);
+  if (out.length === 1 && out[0].address === wallet) throw new HttpError(400, "Creator fees already go to your wallet. Add another wallet or a GitHub account.");
   return out;
+}
+// GitHub username -> { id, login } for a person (pump.fun's GitHub sign-in is for people: organisations and bots can't claim).
+const ghCache = new Map(); // login (lowercase) -> { v, at }, 5 min per isolate
+export async function githubUser(env, login) {
+  const k = login.toLowerCase(), hit = ghCache.get(k);
+  if (hit && Date.now() - hit.at < 300_000) return hit.v;
+  const headers = { "user-agent": "edgekit", accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(env.GITHUB_TOKEN ? { authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}) };
+  const r = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (r?.status === 404) throw new HttpError(400, `There's no GitHub account called ${login}.`);
+  if (!r?.ok) { const v = await githubUserFallback(login); ghCache.set(k, { v, at: Date.now() }); return v; }
+  const u = await r.json();
+  if (u?.type !== "User" || !Number.isSafeInteger(u?.id) || u.id < 1) throw new HttpError(400, `${login} is a GitHub ${u?.type === "Organization" ? "organisation" : "bot"}. Only a person can claim pump.fun GitHub fees: use a person's account.`);
+  const v = { id: u.id, login: String(u.login) };
+  ghCache.set(k, { v, at: Date.now() });
+  return v;
+}
+// When the API refuses (unauthenticated calls from Cloudflare's shared IPs hit GitHub's limit), read the same facts from
+// github.com: <login>.png redirects to avatars…/u/<id>, and /orgs/<login>/people answers 200 only for an organisation.
+async function githubUserFallback(login) {
+  const get = (u) => fetch(u, { redirect: "manual", headers: { "user-agent": "edgekit" }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const [png, org] = await Promise.all([get(`https://github.com/${encodeURIComponent(login)}.png`), get(`https://github.com/orgs/${encodeURIComponent(login)}/people`)]);
+  if (png?.status === 404) throw new HttpError(400, `There's no GitHub account called ${login}.`);
+  const id = Number((png?.headers.get("location") || "").match(/^https:\/\/avatars\.githubusercontent\.com\/u\/(\d+)(?:\?|$)/)?.[1]);
+  if (!(png?.status >= 300 && png.status < 400) || !Number.isSafeInteger(id) || id < 1 || !org || ![200, 404].includes(org.status)) throw new HttpError(502, "GitHub didn't answer, so we can't check that account. Try again in a minute.", `github fallback ${login}: ${png?.status}/${org?.status}`);
+  if (org.status === 200) throw new HttpError(400, `${login} is a GitHub organisation. Only a person can claim pump.fun GitHub fees: use a person's account.`);
+  return { id, login };
+}
+// Fills in each GitHub entry's fee account; missing = GitHub ids whose fee account doesn't exist yet (made in the split tx).
+export async function resolveShares(env, shares, user = githubUser) {
+  if (!shares) return { shares: null, missing: [] };
+  const out = [];
+  for (const s of shares) {
+    if (!s.github) { out.push(s); continue; }
+    const u = await user(env, s.github);
+    const address = socialFeePda(String(u.id), Platform.GitHub).toBase58();
+    if ((s.githubId != null && s.githubId !== u.id) || (s.address != null && s.address !== address)) throw new HttpError(409, `GitHub account @${u.login} isn't the one you reviewed (it may have been renamed). Start the split again.`);
+    out.push({ address, bps: s.bps, github: u.login, githubId: u.id });
+  }
+  if (new Set(out.map((s) => s.address)).size !== out.length) throw new HttpError(400, "Each recipient can appear only once in the fee split.");
+  const gh = out.filter((s) => s.githubId);
+  if (!gh.length) return { shares: out, missing: [] };
+  const accts = (await rpcCall(env, "getMultipleAccounts", [gh.map((s) => s.address), { encoding: "base64", commitment: "confirmed" }])).value;
+  return { shares: out, missing: gh.filter((s, i) => accts[i]?.owner !== PUMP_FEE_PROGRAM_ID.toBase58()).map((s) => s.githubId) };
 }
 
 // Required signers of a serialized tx (legacy or v0), fee payer first.
@@ -216,6 +275,11 @@ export function trySerialize(ixs, payer, hash) {
   tx.recentBlockhash = hash;
   try { return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"); }
   catch (e) { if (/too large/i.test(e?.message)) return null; throw e; }
+}
+function splitTx(ixs, payer, hash) {
+  const b64 = trySerialize(ixs, payer, hash);
+  if (b64 == null) throw new HttpError(400, "That fee split doesn't fit in one transaction. Use fewer recipients, or fewer new GitHub accounts.");
+  return b64;
 }
 function serialize(ixs, payer, hash) {
   const b64 = trySerialize(ixs, payer, hash);
@@ -321,15 +385,17 @@ async function simulate(env, b64, wallet) {
 }
 
 // q = { mint, program } for a coin paired with a token; null for SOL (unchanged v1 path).
-async function feeShareIxs(wallet, mint, shares, q = null) {
+async function feeShareIxs(wallet, mint, shares, q = null, missing = []) {
   const w = new PublicKey(wallet), m = new PublicKey(mint), newShareholders = shares.map((s) => ({ address: new PublicKey(s.address), shareBps: s.bps }));
-  if (!q) return [
+  // GitHub fee accounts that don't exist yet are made first (the wallet pays their rent), as Funded does.
+  const socials = await Promise.all(missing.map((id) => PUMP_SDK.createSocialFeePda({ payer: w, userId: String(id), platform: Platform.GitHub })));
+  if (!q) return [...socials,
     // Harmless when empty; needed if v3 trades left creator fees on the curve (6095).
     await PUMP_SDK.sweepCreatorFeeInstruction({ payer: w, mint: m, creator: w, quoteMint: NATIVE_MINT }),
     await PUMP_SDK.createFeeSharingConfig({ creator: w, mint: m, pool: null }),
     await PUMP_SDK.updateFeeShares({ authority: w, mint: m, currentShareholders: [w], newShareholders, bondingCurveComplete: false }),
   ];
-  return [
+  return [...socials,
     await PUMP_SDK.sweepCreatorFeeInstruction({ payer: w, mint: m, creator: w, quoteMint: q.mint, quoteTokenProgram: q.program }),
     await PUMP_SDK.createFeeSharingConfig({ creator: w, mint: m, pool: null }),
     // updateFeeSharesV2 pays pending fees to the current shareholder's quote ATA first: make sure it exists.
@@ -341,7 +407,7 @@ async function feeShareIxs(wallet, mint, shares, q = null) {
 
 // create_v2 paired with a token, plus an optional buy_v2 dev buy paid in that token. The SDK's create+buy_v2
 // is ~1460-1490 bytes for a token quote (measured 2026-12-03), so the buy goes in a second tx unless both fit.
-async function buildQuoted(env, { wallet, mint, name, symbol, uri, devBuy, shares, quoteMint }) {
+async function buildQuoted(env, { wallet, mint, name, symbol, uri, devBuy, shares, missing, quoteMint }) {
   const q = await resolveQuote(env, quoteMint);
   if (!q) throw new HttpError(400, "That pair token can't be used.");
   const st = await pumpState(env);
@@ -376,7 +442,7 @@ async function buildQuoted(env, { wallet, mint, name, symbol, uri, devBuy, share
   checkTx(createTx, wallet, [mint]);
   if (buyTx) checkTx(buyTx, wallet);
   let feeShareTx = null;
-  if (shares) { feeShareTx = serialize(await feeShareIxs(wallet, mint, shares, q), wallet, hash); checkTx(feeShareTx, wallet); }
+  if (shares) { feeShareTx = splitTx(await feeShareIxs(wallet, mint, shares, q, missing), wallet, hash); checkTx(feeShareTx, wallet); }
   const sim = await simulate(env, createTx, wallet);
   let problem = sim.problem;
   if (!problem && buyTx && sim.cost != null) {
@@ -513,11 +579,11 @@ export async function launch(req, env, url, { body, limited, refuseBlocked, json
     const name = text(b.name, "name", 32), symbol = text(b.symbol, "ticker", 10, { oneWord: true });
     const quoteMint = b.quoteMint == null || b.quoteMint === SOL_MINT ? null : addr(b.quoteMint, "pair token");
     const devBuy = quoteMint ? parseRaw(b.devBuyAmount) : parseLamports(b.devBuyLamports);
-    const shares = validateShares(b.feeShares, wallet);
+    const { shares, missing } = await resolveShares(env, validateShares(b.feeShares, wallet));
     if (typeof b.uri !== "string") throw new HttpError(400, "Save the coin details first.");
     const meta = await readMeta(env, origin, b.uri);
     if (meta.name !== name || meta.symbol !== symbol) throw new HttpError(400, "The name or ticker changed since the details were saved. Save them again.");
-    if (quoteMint) return json(await buildQuoted(env, { wallet, mint, name, symbol, uri: b.uri, devBuy, shares, quoteMint }));
+    if (quoteMint) return json(await buildQuoted(env, { wallet, mint, name, symbol, uri: b.uri, devBuy, shares, missing, quoteMint }));
 
     const st = await pumpState(env), q = devBuyQuote(st, devBuy);
     if (devBuy > 0n && q.tokens <= 0n) throw new HttpError(400, "That dev buy is too small to buy any tokens.");
@@ -530,7 +596,7 @@ export async function launch(req, env, url, { body, limited, refuseBlocked, json
     const createTx = serialize(ixs, wallet, hash);
     checkTx(createTx, wallet, [mint]);
     let feeShareTx = null;
-    if (shares) { feeShareTx = serialize(await feeShareIxs(wallet, mint, shares), wallet, hash); checkTx(feeShareTx, wallet); }
+    if (shares) { feeShareTx = splitTx(await feeShareIxs(wallet, mint, shares, null, missing), wallet, hash); checkTx(feeShareTx, wallet); }
     const sim = await simulate(env, createTx, wallet);
     return json({
       createTx, buyTx: null, feeShareTx, problem: sim.problem,
@@ -554,8 +620,8 @@ export async function launch(req, env, url, { body, limited, refuseBlocked, json
     refuseBlocked(env, req);
     await limited(env, req, "launch-build");
     const b = await body(req);
-    const wallet = addr(b.wallet, "wallet"), mint = addr(b.mint, "coin address"), shares = validateShares(b.feeShares, wallet);
-    if (!shares) throw new HttpError(400, "Add the fee split wallets.");
+    const wallet = addr(b.wallet, "wallet"), mint = addr(b.mint, "coin address"), checked = validateShares(b.feeShares, wallet);
+    if (!checked) throw new HttpError(400, "Add the fee split recipients.");
     const [bc, cfg] = (await rpcCall(env, "getMultipleAccounts", [[bondingCurvePda(new PublicKey(mint)).toBase58(), feeSharingConfigPda(new PublicKey(mint)).toBase58()], { encoding: "base64", commitment: "confirmed" }])).value;
     if (!bc) throw new HttpError(400, "That coin isn't on pump.fun yet. Wait for the launch to confirm.");
     if (cfg) throw new HttpError(400, "This coin's fee split is already set. It can't be changed.");
@@ -567,7 +633,8 @@ export async function launch(req, env, url, { body, limited, refuseBlocked, json
       try { q = { mint: curve.quoteMint, program: await sdkFor(env).fetchQuoteTokenProgram(curve.quoteMint) }; }
       catch (e) { throw new HttpError(502, "Couldn't read this coin's pair token from Solana. Try again in a moment.", `feeshare quote: ${e?.message}`); }
     }
-    const tx = serialize(await feeShareIxs(wallet, mint, shares, q), wallet, await blockhash(env));
+    const { shares, missing } = await resolveShares(env, checked);
+    const tx = splitTx(await feeShareIxs(wallet, mint, shares, q, missing), wallet, await blockhash(env));
     checkTx(tx, wallet);
     return json({ feeShareTx: tx, problem: (await simulate(env, tx, wallet)).problem });
   }

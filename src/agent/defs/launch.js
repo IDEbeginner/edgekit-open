@@ -6,9 +6,9 @@ import { SOL, wallet, mint, raw, bps, text, signedTx, obj } from "./common.js";
 
 const KEYPAIR = "a new keypair you generate for this launch. If the create failed or its outcome is unknown, retry this launch with the same keypair, so only one coin can land at that address; use a new one only for a different launch";
 const feeShares = {
-  type: "array", minItems: 2, maxItems: 10,
-  description: "Optional fee split for creator fees: 2 to 10 wallets, shares in basis points that add up to exactly 10000. Normal wallets only (no program accounts), each once. It is locked for good once set, so it can't be changed later. Leave out to keep all creator fees.",
-  items: obj({ address: wallet("Wallet that gets this share"), bps: { ...bps("Share in basis points (100 = 1%)", 10000), minimum: 1 } }, ["address", "bps"]),
+  type: "array", minItems: 1, maxItems: 10,
+  description: "Optional fee split for creator fees: 1 to 10 recipients, shares in basis points that add up to exactly 10000. Each recipient is either a normal wallet (address) or a GitHub person (github: their username), each once. A GitHub share goes to pump.fun's fee account for that GitHub user, claimed by signing in to pump.fun with GitHub; organisations and bots are refused. It is locked for good once set, so it can't be changed later. Leave out to keep all creator fees.",
+  items: { type: "object", additionalProperties: false, required: ["bps"], properties: { address: wallet("Wallet that gets this share (or use github)"), github: { type: "string", maxLength: 60, description: "GitHub username that gets this share (or use address)" }, githubId: { type: "integer", minimum: 1, description: "Optional: the GitHub user id from a build summary; refused if the username now belongs to another id" }, bps: { ...bps("Share in basis points (100 = 1%)", 10000), minimum: 1 } } },
 };
 const quoteMints = { type: "array", maxItems: 20, items: mint("A pair token mint"), description: "Pair tokens (other than SOL) you launched coins against. Only needed for pairs the app can't find by itself, such as another pump.fun coin." };
 const checkIn = (extra = {}, extraReq = []) => obj({ wallet: wallet("The wallet that signs"), ...extra, transaction: signedTx("The transaction to test-run, base64, signed or not") }, ["wallet", ...extraReq, "transaction"]);
@@ -205,7 +205,7 @@ export default [
   {
     name: "launch_pumpfun_feeshare_build", title: "Build a pump.fun fee split", group: "Launch", kind: "transaction", destructive: true,
     description: "Build the transaction that sets the creator-fee split for a pump.fun coin you already created, when the split didn't land with the launch. Only the coin's creator can do it, only while the coin is on the curve, and a split that is already set can't be changed. Returns feeShareTx and problem.",
-    input: obj({ wallet: wallet("The coin's creator wallet"), mint: mint("The coin's mint"), feeShares: { ...feeShares, description: "The fee split: 2 to 10 wallets, shares in basis points that add up to exactly 10000. Normal wallets only, each once. Locked for good once set." } }, ["wallet", "mint", "feeShares"]),
+    input: obj({ wallet: wallet("The coin's creator wallet"), mint: mint("The coin's mint"), feeShares: { ...feeShares, description: "The fee split: 1 to 10 recipients (wallet address or GitHub username), shares in basis points that add up to exactly 10000, each once. Locked for good once set." } }, ["wallet", "mint", "feeShares"]),
     route: { method: "POST", path: "/api/launch/feeshare" },
     next: "If problem is null, sign `feeShareTx` with the creator wallet only, then send_transaction. The split is locked once it lands.",
   },

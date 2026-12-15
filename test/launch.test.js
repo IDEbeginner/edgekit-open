@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Keypair, PublicKey, Transaction, TransactionInstruction, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
-import { imageType, validateMeta, parseLamports, validateShares, signersOf, assertSigners, simProblem, mediaId, launch } from "../src/launch.js";
+import { imageType, validateMeta, parseLamports, validateShares, resolveShares, githubLogin, signersOf, assertSigners, simProblem, mediaId, launch } from "../src/launch.js";
 import { HttpError } from "../src/http.js";
 
 // public/lib/launch.js is a browser IIFE; run it with a module object like the browser would with window.
@@ -50,13 +50,15 @@ test("parseLamports: whole numbers only, 0 allowed, capped", () => {
   rejects(() => parseLamports("50000000001"), /50 SOL/);
 });
 
-test("validateShares: 2..10 wallets, bps sum exactly 10000, no duplicates, on-curve wallets", () => {
+test("validateShares: 1..10 recipients, bps sum exactly 10000, no duplicates, on-curve wallets", () => {
   const w = pk(), [a, b] = [pk(), pk()];
   assert.equal(validateShares(undefined, w), null);
   assert.deepEqual(validateShares([{ address: a, bps: 6000 }, { address: b, bps: 4000 }], w), [{ address: a, bps: 6000 }, { address: b, bps: 4000 }]);
   assert.equal(validateShares(Array.from({ length: 10 }, () => ({ address: pk(), bps: 1000 })), w).length, 10);
-  rejects(() => validateShares([{ address: a, bps: 10000 }], w), /2 to 10/);
-  rejects(() => validateShares(Array.from({ length: 11 }, () => ({ address: pk(), bps: 909 })), w), /2 to 10/);
+  assert.deepEqual(validateShares([{ address: a, bps: 10000 }], w), [{ address: a, bps: 10000 }]);
+  rejects(() => validateShares([{ address: w, bps: 10000 }], w), /already go to your wallet/);
+  rejects(() => validateShares([], w), /1 to 10/);
+  rejects(() => validateShares(Array.from({ length: 11 }, () => ({ address: pk(), bps: 909 })), w), /1 to 10/);
   rejects(() => validateShares([{ address: a, bps: 6000 }, { address: b, bps: 3999 }], w), /exactly 100%.*99\.99/);
   rejects(() => validateShares([{ address: a, bps: 6000 }, { address: b, bps: 4001 }], w), /exactly 100%/);
   rejects(() => validateShares([{ address: a, bps: 5000 }, { address: a, bps: 5000 }], w), /only once/);
@@ -65,6 +67,33 @@ test("validateShares: 2..10 wallets, bps sum exactly 10000, no duplicates, on-cu
   rejects(() => validateShares([{ address: "nope", bps: 5000 }, { address: b, bps: 5000 }], w), /valid/);
   const pda = PublicKey.findProgramAddressSync([Buffer.from("x")], SystemProgram.programId)[0].toBase58();
   rejects(() => validateShares([{ address: pda, bps: 5000 }, { address: b, bps: 5000 }], w), /normal wallets/);
+});
+
+test("validateShares: GitHub recipients by username, @name or github.com link; one each", () => {
+  const w = pk(), a = pk();
+  assert.deepEqual(validateShares([{ github: "@torvalds", bps: 10000 }], w), [{ github: "torvalds", bps: 10000 }]);
+  assert.deepEqual(validateShares([{ github: "https://github.com/frz-14/", bps: 4000 }, { address: a, bps: 6000 }], w), [{ github: "frz-14", bps: 4000 }, { address: a, bps: 6000 }]);
+  assert.equal(githubLogin(" github.com/Foo "), "Foo");
+  rejects(() => validateShares([{ github: "Foo", bps: 5000 }, { github: "foo", bps: 5000 }], w), /only once/);
+  for (const bad of ["", "-x", "x-", "a--b", "a b", "a".repeat(40), "x/y"]) rejects(() => validateShares([{ github: bad, bps: 10000 }], w), /GitHub username/);
+});
+
+test("resolveShares: GitHub person -> pump.fun GitHub fee account; missing accounts listed; orgs refused; duplicates after lookup refused", async () => {
+  const { socialFeePda, Platform } = await import("@pump-fun/pump-sdk");
+  const ids = { alice: 101, Alice2: 101, bob: 202 };
+  const user = async (_env, login) => { if (login === "acme") throw new HttpError(400, "acme is a GitHub organisation."); return { id: ids[login], login }; };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (_u, o) => { const p = JSON.parse(o.body).params[0]; return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { value: p.map((x, i) => (i === 0 ? { lamports: 1, owner: "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ" } : null)) } })); };
+  try {
+    const a = pk(), env = { SOLANA_RPC_URL: "https://rpc.example" };
+    const r = await resolveShares(env, [{ github: "alice", bps: 5000 }, { address: a, bps: 2000 }, { github: "bob", bps: 3000 }], user);
+    assert.deepEqual(r.shares.map((x) => x.address), [socialFeePda("101", Platform.GitHub).toBase58(), a, socialFeePda("202", Platform.GitHub).toBase58()]);
+    assert.deepEqual(r.shares.map((x) => x.bps), [5000, 2000, 3000]);
+    assert.deepEqual(r.missing, [202]); // alice's account exists (first in the RPC answer), bob's doesn't
+    assert.deepEqual(await resolveShares(env, [{ address: a, bps: 10000 }], user), { shares: [{ address: a, bps: 10000 }], missing: [] });
+    await assert.rejects(resolveShares(env, [{ github: "acme", bps: 10000 }], user), /organisation/);
+    await assert.rejects(resolveShares(env, [{ github: "alice", bps: 5000 }, { github: "Alice2", bps: 5000 }], user), /only once/);
+  } finally { globalThis.fetch = realFetch; }
 });
 
 // A tx shaped like the create: fee payer = wallet, the mint also signs.
@@ -156,4 +185,21 @@ test("lib.pctToBps: two decimals, truncates, rejects junk", () => {
   assert.equal(lib.pctToBps("33.33"), 3333);
   assert.equal(lib.pctToBps("100"), 10000);
   for (const v of ["", "0", "0.00", "100.01", "101", "1.234", "-1", "a", "1e2"]) assert.equal(lib.pctToBps(v), null, v);
+});
+
+test("githubUser: when the API refuses, the id comes from github.com/<login>.png and organisations are still refused", async () => {
+  const { githubUser } = await import("../src/launch.js");
+  const real = globalThis.fetch;
+  const site = { "alice-fb": [302, 404, 4242], "acme-fb": [302, 200, 99], "ghost-fb": [404, 404, 0] };
+  globalThis.fetch = async (u) => {
+    if (u.startsWith("https://api.github.com/")) return new Response("{}", { status: 403 });
+    const login = Object.keys(site).find((l) => u.includes(l)), [png, org, id] = site[login];
+    if (u.endsWith(".png")) return new Response(null, { status: png, headers: png === 302 ? { location: `https://avatars.githubusercontent.com/u/${id}?v=4` } : {} });
+    return new Response(null, { status: org });
+  };
+  try {
+    assert.deepEqual(await githubUser({}, "alice-fb"), { id: 4242, login: "alice-fb" });
+    await assert.rejects(githubUser({}, "acme-fb"), /organisation/);
+    await assert.rejects(githubUser({}, "ghost-fb"), /no GitHub account/);
+  } finally { globalThis.fetch = real; }
 });

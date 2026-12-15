@@ -286,13 +286,12 @@
         ${pinned.length ? `<div class="sec-h"><h2>Pinned</h2></div><div class="tiles">${pinned.map(tile).join("")}</div>` : ""}
         <div class="sec-h"><h2>Start here</h2></div><div class="tiles tiles-start">${start.map(tile).join("")}</div>
         ${recent.length ? `<div class="sec-h"><h2>Recent</h2></div><div class="tiles">${recent.map(tile).join("")}</div>` : ""}
-        <div class="sec-h"><h2>Top volume on Solana, 24h</h2><a href="#/trending">See all</a></div>
-        <div class="card" style="padding:6px" id="homeFeed">${skeleton(5)}</div>
+        <div class="sec-h"><h2>Trending memecoins</h2><a href="#/trending">See all</a></div>
+        <div id="homeFeed"></div>
         <div class="sec-h"><h2>All tools</h2><span class="muted num">${visible().filter((t) => t.group).length}</span></div>
         <div class="groups">${groups.map((g) => `<details class="group"><summary>${icon(SUBS[g] || "trending-up")}<span>${esc(label(g))}</span><span class="num">${byGroup(g).length}${icon("chevron-down")}</span></summary><div class="tiles">${byGroup(g).map(tile).join("")}</div></details>`).join("")}</div>`;
       $("#heroSearch", root).onclick = openPalette;
-      api("/api/feed/volume").then((list) => { if (alive(root)) $("#homeFeed", root).innerHTML = list.length ? `<div class="rows">${list.slice(0, 8).map((c) => coinRow(c, { right: volRight(c) })).join("")}</div>` : `<div class="empty">The coins with the most trading in the last 24 hours appear here.</div>`; })
-        .catch(() => { if (alive(root)) $("#homeFeed", root).innerHTML = `<div class="empty">Couldn't load top volume. <a href="#/trending" class="muted">Try again</a></div>`; });
+      B.trendTable($("#homeFeed", root), root, { limit: 10 });
     },
   };
 
