@@ -343,6 +343,12 @@ export default [
   "desc": "Launch a coin on pump.fun"
  },
  {
+  "id": "fees",
+  "group": "Launch",
+  "title": "Unclaimed fees",
+  "desc": "Every fee a wallet can claim, on every launchpad"
+ },
+ {
   "id": "privacy-check",
   "group": "Privacy",
   "title": "Privacy check",
