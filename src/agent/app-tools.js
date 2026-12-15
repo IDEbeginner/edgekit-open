@@ -45,7 +45,7 @@ export default [
  {
   "id": "calc-impact",
   "group": "Calculators",
-  "title": "Slippage & price impact",
+  "title": "Slippage and price impact",
   "desc": "How much a trade moves the price"
  },
  {
@@ -184,7 +184,7 @@ export default [
   "id": "token-manager",
   "group": "Dev",
   "title": "Token manager",
-  "desc": "See and revoke a coin's mint and freeze authority"
+  "desc": "See who can mint more of a coin or freeze it, and revoke it"
  },
  {
   "id": "conv-time",
@@ -214,7 +214,7 @@ export default [
   "id": "trending",
   "group": "Discover",
   "title": "Trending",
-  "desc": "Solana coins with the most trading volume in the last 24 hours, and what's moving in the last hour."
+  "desc": "Memecoins moving right now: new launches and older coins catching volume."
  },
  {
   "id": "img-border",

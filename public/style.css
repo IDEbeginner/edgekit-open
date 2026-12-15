@@ -282,3 +282,31 @@ textarea.input{height:auto;min-height:90px;padding:10px 12px;resize:vertical}
 @media (hover:none) and (pointer:coarse){kbd{display:none}}
 .dlg-links{display:flex;gap:8px;flex-wrap:wrap}
 .dlg-links .btn{flex:1;justify-content:center}
+
+/* home: all tools as folding groups, one per menu group */
+.groups{display:flex;flex-direction:column;gap:8px}
+.group{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.group>summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;cursor:pointer;list-style:none;font-weight:500;border-radius:10px}
+.group>summary::-webkit-details-marker{display:none}
+.group>summary:hover{background:var(--g1)}
+.group>summary .i{color:var(--soft)}
+.group>summary .num{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--faint)}
+.group>summary .num .i{width:14px;height:14px;transition:transform .15s}
+.group[open]>summary .num .i{transform:rotate(180deg)}
+.group>.tiles{padding:4px 10px 10px}
+
+/* phones: 40px tap targets in the menu and top bar; pin stars stay visible without hover */
+@media (max-width:760px){
+  .nav a,.nav-sub,.side-foot button,.search-btn{height:40px}
+  .nav-group-h{min-height:36px}
+  .top .icon-btn,.side-close{width:40px;height:40px;flex:none}
+  .top .wallet-btn{height:40px}
+  .nav a .pin{width:36px;height:36px;margin-right:-6px}
+}
+@media (hover:none){.nav a .pin{opacity:.5}}
+.nav>*{flex:none}
+/* the top bar is too narrow on phones for the GitHub icon too; it moves to the menu footer */
+.side-foot .gh-side{display:none}
+@media (max-width:760px){.top .gh-btn{display:none}.side-foot .gh-side{display:flex;height:40px}}
+@media (max-width:760px){.pal-item{min-height:44px}}
+.tiles-start{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}

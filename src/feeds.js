@@ -46,6 +46,31 @@ const NOT_COINS = new Set(["stocks", "rwa", "xstocks", "equities", "lst"]);
 const BRIDGED = /^((cb|w|z|t|x)?btc|w?eth|zec|hype|w?near|doge|pepe|xmr|xrp|sui|bnb|avax|link|ltc|ada|trx|ton|wbnb)$/i;
 export const isCoin = (t) => !(t.tags || []).some((g) => NOT_COINS.has(g)) && !BRIDGED.test(t.symbol || "") && !/^(w?usd|usd[a-z0-9]*|.*usd[ct]?|eurc|pyusd|jlp|jupsol|msol|jitosol|bsol)$/i.test(t.symbol || "");
 
+// Trending memecoins (the terminal-style table): Jupiter's trending list for one window, kept to coins born on a
+// launchpad (pump.fun, letsbonk, LaunchLab, DBC...), so stocks, majors and stables drop out.
+export const WINDOWS = ["5m", "1h", "6h", "24h"];
+const pct = (n) => (Number.isFinite(n) ? n : null);
+export function trendRow(t, w) {
+  const s = t["stats" + w] || {}, a = t.audit || {};
+  const buyVol = s.buyVolume ?? 0, sellVol = s.sellVolume ?? 0;
+  return {
+    mint: t.id, name: t.name, symbol: t.symbol, icon: t.icon || null, launchpad: t.launchpad,
+    created: t.firstPool?.createdAt || t.createdAt || null, graduated: t.graduatedAt || null,
+    twitter: t.twitter || null, website: t.website || null, telegram: t.telegram || null,
+    mcap: t.mcap ?? t.fdv ?? null, change: pct(s.priceChange), liquidity: t.liquidity ?? null,
+    vol: buyVol + sellVol, buyVol, sellVol, buys: s.numBuys ?? 0, sells: s.numSells ?? 0, traders: s.numTraders ?? null,
+    holders: t.holderCount ?? null, top10: pct(a.topHoldersPercentage), dev: pct(a.devBalancePercentage),
+    devMints: a.devMints ?? null, devMigrations: a.devMigrations ?? null, organic: pct(t.organicScore),
+    mintOff: a.mintAuthorityDisabled ?? null, freezeOff: a.freezeAuthorityDisabled ?? null,
+  };
+}
+export async function trending(env, w) {
+  if (!WINDOWS.includes(w)) throw new HttpError(400, "Pick 5m, 1h, 6h or 24h.");
+  const a = await getJson(`${JT}/toptrending/${w}?limit=100`, jh(env)).catch(() => { throw new HttpError(502, "Couldn't load trending coins. Try again in a moment."); });
+  // shortcut: verified Meteora DBC tokens are project tokens (MET and the like), not memes; widen if others slip in.
+  return a.filter((t) => t.launchpad && isCoin(t) && !(t.launchpad === "met-dbc" && t.isVerified)).map((t) => trendRow(t, w)).slice(0, 60);
+}
+
 export async function feed(env, kind) {
   if (kind === "live") {
     const a = await getJson(`${PF}/coins/currently-live?limit=48&offset=0&includeNsfw=false`);

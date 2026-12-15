@@ -25,7 +25,7 @@
   const verdict = (cls, ic, h, p) => `<div class="verdict ${cls}">${icon(ic)}<div><h3>${h}</h3>${p ? `<p>${p}</p>` : ""}</div></div>`;
   // extra = more fields: then the button goes under them, full width. Without, it sits beside the address.
   const page = (root, title, sub, arg, button, extra = "") => {
-    const input = `<input class="input mono" id="fm" placeholder="Mint address" autocomplete="off" spellcheck="false" value="${esc(arg || "")}">`;
+    const input = `<input class="input mono" id="fm" placeholder="Paste a coin address (CA)" autocomplete="off" spellcheck="false" value="${esc(arg || "")}">`;
     const btn = `<button class="btn${extra ? " btn-wide" : ""}" id="go">${icon("search")}${esc(button)}</button>`;
     root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p>
       <div class="card fl-form">${extra ? `<div class="field"><label for="fm">Coin address</label>${input}</div>${extra}${btn}` : `<div class="field" style="margin:0"><label for="fm">Coin address</label><div class="input-row">${input}${btn}</div></div>`}</div>
@@ -44,7 +44,7 @@
       const w = window.wallet?.address || "";
       const { m, res, go } = page(root, "Can I sell?", "A live sell quote into SOL: what you'd get after fees, the price impact, and the biggest sale the coin's liquidity can take.", arg, "Get sell quote",
         `<div class="seg full" style="margin-bottom:14px"><button type="button" data-mode="amount" class="on">An amount</button><button type="button" data-mode="wallet">A wallet's whole bag</button></div>
-        <div class="field" id="fa"><label for="amt">Amount of the coin</label><input class="input num" id="amt" inputmode="decimal" autocomplete="off" placeholder="1000000"></div>
+        <div class="field" id="fa"><label for="amt">How many tokens</label><input class="input num" id="amt" inputmode="decimal" autocomplete="off" placeholder="1000000"></div>
         <div class="field" id="fw" hidden><label for="wal">Wallet address</label><input class="input mono" id="wal" autocomplete="off" spellcheck="false" placeholder="Wallet address" value="${esc(w)}"></div>`);
       let mode = "amount";
       root.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => {

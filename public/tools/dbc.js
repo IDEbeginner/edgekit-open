@@ -547,7 +547,7 @@
     render(root) {
       root.innerHTML = `
         <h1 class="page-h">Claim DBC fees</h1>
-        <p class="page-sub">Collect the trading fees your Meteora DBC coins have earned, as their creator or as the partner of your own config.</p>
+        <p class="page-sub">Collect the trading fees your coins on Meteora's Dynamic Bonding Curve (DBC) have earned. If you launched with your own curve settings, you also get the share Meteora calls the partner fee.</p>
         <div class="tool-narrow" id="dcBody"></div>`;
       const body = $("#dcBody", root);
       const onWallet = () => { if (!B.alive(root)) return window.removeEventListener("wallet", onWallet); paint(); };
@@ -572,7 +572,7 @@
             <div id="dcAct">${B.cfg.blocked ? B.blockedNotice() : `<button class="btn btn-wide" id="dcGo">${icon("hand-coins")}Claim all</button>`}</div>
           </div>` : `<div class="card"><div class="empty">No Meteora DBC fees to claim yet. Fees from coins you launched show up here as people trade them.</div></div>`}
           ${r.skipped || r.more ? `<p class="note ln-after">${r.skipped ? `${r.skipped} coin${r.skipped > 1 ? "s use" : " uses"} a transfer hook and can't be claimed here. ` : ""}${r.more ? "Only your first 50 configs were read." : ""}</p>` : ""}
-          ${fine("Up to 10 coins at a time. Fees after graduation are claimed on Meteora's DAMM v2 pool, not here.")}`;
+          ${fine("Up to 10 coins at a time. After a coin graduates, claim its pool fees in Claim Meteora fees.")}`;
         const go = $("#dcGo", root);
         if (go) go.onclick = () => B.busy(go, async (step) => {
           try {

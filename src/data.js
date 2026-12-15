@@ -76,11 +76,11 @@ export function holdersCsv(snap) {
 async function snapshot(env, mint) {
   return cached(`holders/${mint}`, 60, async () => {
     const sup = await rpcCall(env, "getTokenSupply", [mint, { commitment: "confirmed" }]).catch((e) => {
-      if (e.status === 400) throw new HttpError(400, "That isn't a token mint.");
+      if (e.status === 400) throw new HttpError(400, "That isn't a coin address. Paste a coin's address, not a wallet.");
       throw e;
     });
     const supply = sup?.value?.amount, decimals = sup?.value?.decimals;
-    if (supply == null || decimals == null) throw new HttpError(400, "That isn't a token mint.");
+    if (supply == null || decimals == null) throw new HttpError(400, "That isn't a coin address. Paste a coin's address, not a wallet.");
     const page = (p) => rpcCall(env, "getTokenAccounts", { mint, page: p, limit: PAGE, options: { showZeroBalance: false } });
     const first = await page(1);
     const accounts = [...(first?.token_accounts || [])];

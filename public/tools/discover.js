@@ -41,7 +41,114 @@
       },
     });
   }
-  feedPage({ id: "trending", title: "Trending", desc: "Solana coins with the most trading volume in the last 24 hours, and what's moving in the last hour.", icon: "flame", order: 10, kinds: [["volume", "24h volume"], ["trending", "Moving now"], ["traded", "Most traded, 1h"]] });
+  // Trending: terminal-style table of memecoins (launchpad coins only), one row per coin, window 5m/1h/6h/24h.
+  // A row opens the coin on its launchpad (pump.fun, letsbonk, LaunchLab); other launchpads open our coin page.
+  const LP = {
+    "pump.fun": { n: "pump.fun", c: "#52d48b", url: (m) => `https://pump.fun/coin/${m}` },
+    "letsbonk.fun": { n: "letsbonk", c: "#f7a531", url: (m) => `https://letsbonk.fun/token/${m}` },
+    "raydium-launchlab": { n: "LaunchLab", c: "#8c6cf7", url: (m) => `https://raydium.io/launchpad/token/?mint=${m}` },
+  };
+  const lpOf = (k) => LP[k] || { n: String(k || "").replace(/^met-dbc$/, "Meteora DBC"), c: "#6b7280", url: null };
+  const TR_CSS = `<style>
+    .tr-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+    .tr-bar .seg{margin:0}
+    .tr-tbl{padding:0;overflow:hidden}
+    .tr-head,.tr-row{display:grid;grid-template-columns:minmax(260px,2.4fr) .8fr .7fr .8fr .8fr minmax(230px,1.5fr);gap:12px;align-items:center;padding:10px 16px}
+    .tr-head{font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
+    .tr-row{border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
+    .tr-row:last-child{border-bottom:0}
+    .tr-row:hover{background:var(--g1)}
+    .tr-pair{display:flex;gap:12px;align-items:center;min-width:0}
+    .tr-av{position:relative;flex:none}
+    .tr-av .av{width:52px;height:52px;border-radius:8px}
+    .tr-lp{position:absolute;right:-5px;bottom:-5px;width:18px;height:18px;border-radius:50%;border:2px solid var(--bg);display:grid;place-items:center;font:700 9px var(--mono);color:#000}
+    .tr-name{display:flex;align-items:baseline;gap:6px;min-width:0}
+    .tr-name b{font-size:15px;white-space:nowrap}
+    .tr-name span{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tr-line{display:flex;align-items:center;gap:9px;margin-top:5px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+    .tr-age{font-weight:600;color:var(--warn)}
+    .tr-age.old{color:var(--muted)}
+    .tr-line a{color:var(--muted);display:inline-flex;padding:2px}
+    .tr-line a:hover{color:var(--text)}
+    .tr-line .i{width:14px;height:14px}
+    .tr-cell b{display:block;font-weight:600;font-size:14px}
+    .tr-cell small{display:block;font-size:12px;margin-top:2px;color:var(--faint)}
+    .tr-buy{color:var(--up)} .tr-sell{color:var(--down)}
+    .tr-info{display:grid;grid-template-columns:repeat(3,auto);gap:5px 6px;justify-content:start}
+    .tr-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font:500 11.5px var(--mono);box-shadow:0 0 0 1px var(--line2);color:var(--muted);white-space:nowrap}
+    .tr-chip .i{width:11px;height:11px}
+    .tr-chip.good{color:var(--up);box-shadow:0 0 0 1px color-mix(in srgb,var(--up) 45%,transparent)}
+    .tr-chip.bad{color:var(--down);box-shadow:0 0 0 1px color-mix(in srgb,var(--down) 45%,transparent)}
+    .tr-lbl{display:none}
+    @media (max-width:900px){
+      .tr-head{display:none}
+      .tr-row{grid-template-columns:repeat(4,1fr);gap:10px 8px;padding:14px}
+      .tr-pair,.tr-info{grid-column:1/-1}
+      .tr-lbl{display:block;font-size:11px;color:var(--faint);margin-bottom:2px}
+      .tr-cell b{font-size:13px}
+      .tr-av .av{width:44px;height:44px}
+    }
+  </style>`;
+  B.tool({
+    id: "trending", group: "Discover", title: "Trending", icon: "flame", order: 10,
+    desc: "Memecoins moving right now: new launches and older coins catching volume.",
+    render(root) {
+      let w = B.store.get("trendW", "1h"), timer;
+      root.innerHTML = `${TR_CSS}<h1 class="page-h">Trending</h1>
+        <p class="page-sub">Memecoins with the most action right now, from pump.fun, letsbonk, LaunchLab and other launchpads. Tap a coin to open it on its launchpad.</p>
+        <div class="tr-bar"><div class="seg">${["5m", "1h", "6h", "24h"].map((k) => `<button data-w="${k}">${k.toUpperCase()}</button>`).join("")}</div><span class="note" id="trNote"></span></div>
+        <div class="card tr-tbl"><div class="tr-head"><span>Coin</span><span>Market cap</span><span>Liquidity</span><span>Volume</span><span>Txns</span><span>Token info</span></div><div id="trList">${skeleton(10)}</div></div>`;
+      const n = (x) => (x == null ? "–" : fmt.num(x));
+      const chip = (cls, ic, text, tip) => `<span class="tr-chip ${cls}" title="${esc(tip)}">${icon(ic)}${text}</span>`;
+      const p = (x) => (x == null ? "–" : (x < 10 ? x.toFixed(1) : Math.round(x)) + "%");
+      const row = (c) => {
+        const lp = lpOf(c.launchpad), href = lp.url ? lp.url(c.mint) : `#/coin/${c.mint}`;
+        const ageS = c.created ? (Date.now() - new Date(c.created)) / 1000 : Infinity;
+        const ageTip = `Created ${fmt.ago(c.created)} ago${c.graduated ? `, migrated ${fmt.ago(c.graduated)} ago` : ", still on the curve"}`;
+        const x = c.twitter ? `<a href="${esc(c.twitter)}" target="_blank" rel="noopener" title="X" data-stop>${icon("twitter")}</a>` : "";
+        const web = c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener" title="Website" data-stop>${icon("globe")}</a>` : "";
+        const tg = c.telegram ? `<a href="${esc(c.telegram)}" target="_blank" rel="noopener" title="Telegram" data-stop>${icon("send")}</a>` : "";
+        const srch = `<a href="https://x.com/search?q=${encodeURIComponent(c.mint)}" target="_blank" rel="noopener" title="Search this coin on X" data-stop>${icon("search")}</a>`;
+        const safe = c.mintOff === true && c.freezeOff === true;
+        return `<div class="tr-row" role="link" tabindex="0" data-href="${esc(href)}" data-ext="${lp.url ? 1 : ""}" title="Open ${esc(c.symbol || c.name)} on ${lp.url ? esc(lp.n) : "edgekit"}">
+          <div class="tr-pair"><div class="tr-av">${avatar(c)}<span class="tr-lp" style="background:${lp.c}" title="${esc(lp.n)}">${esc((lp.n || "?")[0].toUpperCase())}</span></div>
+            <div style="min-width:0"><div class="tr-name"><b>${esc(c.symbol || "?")}</b><span>${esc(c.name || "")}</span></div>
+              <div class="tr-line"><span class="tr-age ${ageS > 86400 ? "old" : ""}" title="${esc(ageTip)}">${esc(fmt.ago(c.created) || "–")}</span>${x}${web}${tg}${srch}</div></div></div>
+          <div class="tr-cell"><span class="tr-lbl">Market cap</span><b>${fmt.usd(c.mcap)}</b><small>${fmt.pct(c.change)}</small></div>
+          <div class="tr-cell"><span class="tr-lbl">Liquidity</span><b>${fmt.usd(c.liquidity)}</b></div>
+          <div class="tr-cell"><span class="tr-lbl">Volume</span><b>${fmt.usd(c.vol)}</b><small><span class="tr-buy">${fmt.usd(c.buyVol)}</span> / <span class="tr-sell">${fmt.usd(c.sellVol)}</span></small></div>
+          <div class="tr-cell"><span class="tr-lbl">Txns</span><b>${n(c.buys + c.sells)}</b><small><span class="tr-buy">${n(c.buys)}</span> / <span class="tr-sell">${n(c.sells)}</span></small></div>
+          <div class="tr-info">
+            ${chip(c.top10 == null ? "" : c.top10 > 30 ? "bad" : "good", "users", p(c.top10), "Top 10 holders own this share of supply")}
+            ${chip(c.dev == null ? "" : c.dev > 5 ? "bad" : "good", "user-search", "Dev " + p(c.dev), "Share of supply the creator's wallet still holds")}
+            ${chip("", "users", n(c.holders), "Holders")}
+            ${chip(c.organic == null ? "" : c.organic >= 50 ? "good" : "bad", "activity", "Org " + (c.organic == null ? "–" : Math.round(c.organic)), "Organic score (0-100): how much of the trading looks like real people, not bots")}
+            ${chip(c.devMints > 20 ? "bad" : "", "rocket", n(c.devMints) + (c.devMigrations != null ? ` · ${n(c.devMigrations)}` : ""), "Coins this dev has launched · how many of them migrated")}
+            ${chip(safe ? "good" : "bad", safe ? "shield-check" : "shield-off", safe ? "Safe" : "Mint on", safe ? "Mint and freeze authority are revoked" : "The creator can still mint more or freeze wallets")}
+          </div></div>`;
+      };
+      const load = async (quiet) => {
+        root.querySelectorAll("[data-w]").forEach((b) => b.classList.toggle("on", b.dataset.w === w));
+        if (!quiet) $("#trList", root).innerHTML = skeleton(10);
+        try {
+          const list = await api(`/api/trending?w=${w}`);
+          if (!alive(root)) return;
+          $("#trList", root).innerHTML = list.length ? list.map(row).join("") : `<div class="empty">No memecoins trending in this window yet. Try a longer one.</div>`;
+          $("#trNote", root).textContent = `${list.length} coins · updates every 30 seconds`;
+        } catch (e) { if (alive(root) && !quiet) { $("#trList", root).innerHTML = `<div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm" id="retry">Try again</button></div>`; $("#retry", root).onclick = () => load(); } }
+        clearTimeout(timer); timer = setTimeout(() => alive(root) && load(true), 30_000);
+      };
+      const open = (e) => {
+        const r = e.target.closest(".tr-row");
+        if (!r || e.target.closest("[data-stop]")) return;
+        if (r.dataset.ext) window.open(r.dataset.href, "_blank", "noopener"); else location.hash = r.dataset.href;
+      };
+      $("#trList", root).addEventListener("click", open);
+      $("#trList", root).addEventListener("keydown", (e) => { if (e.key === "Enter") open(e); });
+      root.querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { w = b.dataset.w; B.store.set("trendW", w); load(); }));
+      load();
+    },
+  });
   feedPage({ id: "new", title: "New coins", desc: "The newest Solana tokens with a pool.", icon: "sparkles", order: 20, kinds: [["new", "New"]] });
   feedPage({ id: "live", title: "Live on pump.fun", desc: "Coins streaming on pump.fun right now.", icon: "radio", order: 30, kinds: [["live", "Live"]] });
 

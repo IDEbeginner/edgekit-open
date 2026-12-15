@@ -174,5 +174,5 @@ test("rings: overview, top coins, bands", async () => {
 });
 test("rings: RingScan down is a plain 502", async () => {
   ringscanUp = false;
-  await assert.rejects(call("/api/privacy/rings"), { status: 502, message: /RingScan isn't answering/ });
+  await assert.rejects(call("/api/privacy/rings"), { status: 502, message: /Privacy Rings data isn't loading/ });
 });

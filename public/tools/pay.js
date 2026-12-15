@@ -49,7 +49,7 @@
         <div class="field"><label for="amt" id="amtL">Amount (SOL)</label><input class="input num" id="amt" inputmode="decimal" autocomplete="off" placeholder="0.5"><p class="note" style="margin:6px 0 0">Use a dot for decimals, like 0.5. No commas.</p></div>
         <div class="pay-two"><div class="field"><label for="lab">Label (optional)</label><input class="input" id="lab" maxlength="32" autocomplete="off" placeholder="Your shop"></div>
           <div class="field"><label for="msg">Note (optional)</label><input class="input" id="msg" maxlength="80" autocomplete="off" placeholder="Order 42"></div></div>
-        <div id="err" class="pay-err"></div><button class="btn btn-wide" id="go">${icon("qr-code")}Make request</button></div>
+        <div id="err" class="pay-err"></div><button class="btn btn-wide" id="go">${icon("qr-code")}Make payment link</button></div>
         <div id="out" style="margin-top:14px"></div>`;
       const fiatRow = $("#fiatRow", el), amtL = $("#amtL", el);
       const paintLabel = () => { fiatRow.hidden = priceIn !== "fiat"; amtL.textContent = `Amount (${priceIn === "fiat" ? $("#cur", el).value : priceIn})`; };

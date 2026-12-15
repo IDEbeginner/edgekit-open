@@ -238,7 +238,7 @@ export async function privacy(req, env, url, { limited, json }) {
     if (hit) return hit;
     await limited(env, req, "search");
     let d;
-    try { d = await activity(); } catch { throw new HttpError(502, "RingScan isn't answering right now. Try again in a minute."); }
+    try { d = await activity(); } catch { throw new HttpError(502, "Privacy Rings data isn't loading right now. Try again in a minute."); }
     const res = json(d, 200, { "cache-control": `public, max-age=${TTL}` });
     await cache.put(ck, res.clone());
     return res;

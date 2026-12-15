@@ -28,18 +28,18 @@
   function onWallet(root, fn) { window.removeEventListener("wallet", root.dvWallet); const h = (root.dvWallet = () => (alive(root) ? fn() : window.removeEventListener("wallet", h))); window.addEventListener("wallet", h); }
   // Address box that routes to #/<id>/<mint>.
   function askMint(el, id, label) {
-    el.innerHTML = `<div class="card dv-ask"><div class="field"><label for="dvq">Coin address</label><div class="input-row"><input class="input mono" id="dvq" placeholder="Paste the mint address" autocomplete="off" spellcheck="false"><button class="btn" id="dvgo">${icon("search")}${esc(label)}</button></div></div><div id="dvmsg"></div></div>`;
-    const go = () => { const v = $("#dvq", el).value.trim(); if (isAddr(v)) location.hash = `#/${id}/${v}`; else $("#dvmsg", el).innerHTML = `<p class="note dv-warn" style="margin:10px 0 0">That isn't a coin address. Paste the mint address (32 to 44 letters and numbers).</p>`; };
+    el.innerHTML = `<div class="card dv-ask"><div class="field"><label for="dvq">Coin address</label><div class="input-row"><input class="input mono" id="dvq" placeholder="Paste a coin address (CA)" autocomplete="off" spellcheck="false"><button class="btn" id="dvgo">${icon("search")}${esc(label)}</button></div></div><div id="dvmsg"></div></div>`;
+    const go = () => { const v = $("#dvq", el).value.trim(); if (isAddr(v)) location.hash = `#/${id}/${v}`; else $("#dvmsg", el).innerHTML = `<p class="note dv-warn" style="margin:10px 0 0">That isn't a coin address. Paste the coin's address (CA), 32 to 44 letters and numbers.</p>`; };
     $("#dvgo", el).onclick = go; $("#dvq", el).onkeydown = (e) => { if (e.key === "Enter") go(); }; $("#dvq", el).focus();
   }
   const download = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 
   // ---------- token manager ----------
   B.tool({
-    id: "token-manager", group: "Dev", title: "Token manager", desc: "See and revoke a coin's mint and freeze authority", icon: "key", order: 10,
+    id: "token-manager", group: "Dev", title: "Token manager", desc: "See who can mint more of a coin or freeze it, and revoke it", icon: "key", order: 10,
     async render(root, arg) {
-      const el = page(root, "Token manager", "A coin's authorities and metadata, read from the chain. If your wallet holds an authority, you can revoke it here.");
-      if (!isAddr(arg)) return askMint(el, "token-manager", "Look up");
+      const el = page(root, "Token manager", "Who can make more of a coin (mint authority), freeze holders' coins (freeze authority) or change its name and image (update authority). Read from the chain. If your wallet holds one, you can revoke it here.");
+      if (!isAddr(arg)) return askMint(el, "token-manager", "Look up coin");
       onWallet(root, () => this.render(root, arg));
       el.innerHTML = `<div class="card">${skeleton(5)}</div>`;
       let t;
@@ -102,8 +102,8 @@
       const el = page(root, "Vanity address", "Find a wallet address with your own start or end, like a coin's name. Runs in your browser. Nothing is uploaded, and the key is never sent anywhere.");
       const V = await bv().catch((e) => { el.innerHTML = errBox(e.message); return null; }); if (!V || !alive(root)) return;
       el.innerHTML = `<div class="card">
-        <div class="dv-two"><div class="field"><label for="pre">Starts with</label><input class="input mono" id="pre" autocomplete="off" spellcheck="false" maxlength="8"></div>
-        <div class="field"><label for="suf">Ends with</label><input class="input mono" id="suf" autocomplete="off" spellcheck="false" maxlength="8"></div></div>
+        <div class="dv-two"><div class="field"><label for="pre">Starts with</label><input class="input mono" id="pre" placeholder="e.g. WIF" autocomplete="off" spellcheck="false" maxlength="8"></div>
+        <div class="field"><label for="suf">Ends with</label><input class="input mono" id="suf" placeholder="e.g. pump" autocomplete="off" spellcheck="false" maxlength="8"></div></div>
         <label class="check" style="margin:4px 0 12px"><input type="checkbox" id="cs" checked><span>Match upper and lower case exactly (slower)</span></label>
         <p class="note" id="est" style="margin:0 0 14px">Each character makes it about 58 times slower. 4 characters takes seconds to minutes; 6 can take hours.</p>
         <button class="btn btn-wide" id="go">${icon("fingerprint")}Find address</button><div id="out"></div></div>`;
@@ -254,7 +254,7 @@
     id: "launch-check", group: "Dev", title: "Launch checklist", desc: "Tick off what buyers check before they ape", icon: "list-checks", order: 40,
     async render(root, arg) {
       const el = page(root, "Launch checklist", "The basics buyers and scanners look at, read live from the chain for your coin.");
-      if (!isAddr(arg)) return askMint(el, "launch-check", "Check");
+      if (!isAddr(arg)) return askMint(el, "launch-check", "Check coin");
       el.innerHTML = `<div class="card">${skeleton(6)}</div>`;
       const [chk, tok, coin] = await Promise.allSettled([api(`/api/tools/check/${arg}`), api(`/api/dev/token/${arg}`), api(`/api/coin/${arg}`)]);
       if (!alive(root)) return;

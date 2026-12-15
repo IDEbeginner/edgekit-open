@@ -583,7 +583,7 @@
     render(root) {
       root.innerHTML = `
         <h1 class="page-h">Claim Meteora fees</h1>
-        <p class="page-sub">Collect the trading fees your Meteora DAMM v2 pool positions have earned, locked ones included.</p>
+        <p class="page-sub">Collect the trading fees your Meteora pools (DAMM v2) have earned, locked positions included.</p>
         <div class="tool-narrow" id="mcBody"></div>`;
       const body = $("#mcBody", root);
       const onWallet = () => { if (!B.alive(root)) return window.removeEventListener("wallet", onWallet); paint(); };

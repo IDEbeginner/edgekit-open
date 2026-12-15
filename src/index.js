@@ -44,6 +44,7 @@ async function api(req, env, ctx, url) {
     return json({ name: env.SITE_NAME || "edgekit", feeOn: !!env.JUP_REFERRAL_ACCOUNT, feeBps: S.feeBps(env), plannedFeeBps: Number(env.SWAP_FEE_BPS) || 100, blocked: blocked(env, req), otc: !!env.PAYDAY_API_KEY, country: req.cf?.country || null });
   }
   let m;
+  if (path === "/api/trending" && method === "GET") return cached(req, ctx, 15, () => F.trending(env, url.searchParams.get("w") || "1h"));
   if ((m = path.match(/^\/api\/feed\/(trending|traded|volume|new|live)$/)) && method === "GET") return cached(req, ctx, 30, () => F.feed(env, m[1]));
   if (path === "/api/search" && method === "GET") { await limited(env, req, "search"); return cached(req, ctx, 30, () => F.search(env, url.searchParams.get("q"))); }
   if ((m = path.match(/^\/api\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})$/)) && method === "GET") return cached(req, ctx, 20, () => F.coin(env, m[1]));

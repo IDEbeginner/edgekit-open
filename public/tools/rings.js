@@ -121,7 +121,7 @@
     id: "private-balance", group: "Privacy", title: "Private balance", desc: "Move SOL and tokens into a private balance and back", icon: "eye-off", order: 10,
     render(root) {
       root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">Private balance</h1>
-        <p class="page-sub">Hold SOL and tokens on Helius Privacy Rings. Moving in and out shows on chain; what you hold and send privately does not. You sign every step; edgekit never holds your funds.</p><div id="rg"></div></div>`;
+        <p class="page-sub">Hold SOL and tokens in a private balance on Helius Privacy Rings. Moving in and out shows on chain; what you hold and send privately does not. You sign every step; edgekit never holds your funds.</p><div id="rg"></div></div>`;
       const el = $("#rg", root);
       const draw = () => gate(root, el, (ctx) => body(ctx), "use a private balance");
       onWallet(root, draw);
@@ -195,7 +195,7 @@
     render(root, arg) {
       const pre = window.Rings ? window.Rings.parsePayLink(arg) : null;
       root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">Private send</h1>
-        <p class="page-sub">Send from your private balance. To another private balance, the asset and amount are hidden; only the two private addresses show on chain. Each private address is publicly funded by its owner's wallet (fee top-ups and moves in show on chain), so who pays whom can be linked. A payout to any wallet shows the amount arriving, not where it came from.</p><div id="rg"></div></div>`;
+        <p class="page-sub">Pay from your private balance. To another private address, the coin and amount are hidden and only the two private addresses show on chain. To a normal wallet, the amount shows arriving but not where it came from. Each private address is topped up from its owner's public wallet, so who pays whom can still be linked.</p><div id="rg"></div></div>`;
       const el = $("#rg", root);
       const draw = () => gate(root, el, (ctx) => body(ctx), "send privately");
       onWallet(root, draw);

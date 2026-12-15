@@ -99,7 +99,7 @@
   }
   // Mint field + Load; calls onCoin(coin, iconImg). Prefills from the page arg (#/tool/<mint>).
   function coinLoader(el, arg, root, onCoin) {
-    el.innerHTML = `<label for="crMint">Coin address</label><div class="input-row"><input class="input mono" id="crMint" placeholder="Paste a token address" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-ghost" id="crLoad">Load</button></div><div id="crCoin" class="cr-coin"></div>`;
+    el.innerHTML = `<label for="crMint">Coin address</label><div class="input-row"><input class="input mono" id="crMint" placeholder="Paste a token address" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-ghost" id="crLoad">Load coin</button></div><div id="crCoin" class="cr-coin"></div>`;
     const inp = $("#crMint", el), out = $("#crCoin", el);
     const say = (kind, text) => (out.innerHTML = `<div class="notice ${kind}">${icon("circle-alert")}<div>${esc(text)}</div></div>`);
     const go = async () => {

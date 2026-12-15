@@ -172,9 +172,9 @@
 
   // ---------- Slippage and price impact ----------
   B.tool({
-    id: "calc-impact", group: "Calculators", title: "Slippage & price impact", desc: "How much a trade moves the price", icon: "activity", order: 50,
+    id: "calc-impact", group: "Calculators", title: "Slippage and price impact", desc: "How much a trade moves the price", icon: "activity", order: 50,
     render(root) {
-      const el = page(root, "Slippage & price impact", "Price impact is how far your own trade moves the price in a pool. Slippage tolerance is the extra move you'll accept from other trades before yours lands; past it, the swap fails instead.");
+      const el = page(root, "Slippage and price impact", "Price impact is how far your own trade moves the price in a pool. Slippage tolerance is the extra move you'll accept from other trades before yours lands; past it, the swap fails instead.");
       let tol = "1";
       el.innerHTML = `<div class="card">
         <div class="cl-two">${field("lq", "Pool liquidity (USD, both sides)", { ph: "50k" })}${field("tr", "Your trade (USD)", { ph: "1000" })}</div>
@@ -196,11 +196,11 @@
   B.tool({
     id: "calc-dca", group: "Calculators", title: "DCA average entry", desc: "Average entry across several buys", icon: "layers", order: 60,
     render(root) {
-      const el = page(root, "DCA average entry", "Add each buy: what you spent and the price or market cap you bought at. Use the same one for every row.");
+      const el = page(root, "DCA average entry", "DCA means buying in steps. Add each buy: what you spent (SOL or $) and the price or market cap you bought at. Use the same units on every row.");
       const rows = [{ s: "", p: "" }, { s: "", p: "" }];
-      el.innerHTML = `<div class="card"><div class="cl-line cl-th" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;margin-bottom:4px"><span>Spent</span><span>Price or mcap</span><span></span></div><div id="lines"></div>
+      el.innerHTML = `<div class="card"><div class="cl-line cl-th" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;margin-bottom:4px"><span>Spent (SOL or $)</span><span>Price or mcap</span><span></span></div><div id="lines"></div>
         <button class="btn btn-ghost btn-sm" id="add">${icon("plus")}Add a buy</button>
-        <div class="sep"></div>${field("cur", "Now (optional, same unit)", { ph: "500k" })}<div id="out" class="cl-out"></div></div>`;
+        <div class="sep"></div>${field("cur", "Price or mcap now (optional)", { ph: "500k" })}<div id="out" class="cl-out"></div></div>`;
       const paint = () => {
         $("#lines", el).innerHTML = rows.map((r, i) => `<div class="cl-line" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px"><input class="input num" data-s="${i}" inputmode="decimal" placeholder="1" value="${esc(r.s)}" aria-label="Spent"><input class="input num" data-p="${i}" inputmode="decimal" placeholder="100k" value="${esc(r.p)}" aria-label="Price or market cap"><button class="btn btn-ghost btn-sm" data-x="${i}" aria-label="Remove">${icon("x")}</button></div>`).join("");
         el.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { rows.splice(+b.dataset.x, 1); paint(); }));

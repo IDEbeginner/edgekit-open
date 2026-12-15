@@ -89,7 +89,7 @@
     id: "otc", group: "Trade", title: "OTC", desc: "Buy and sell pump.fun coins at a set price", icon: "lock", order: 40,
     async render(root, arg) {
       root.innerHTML = `<h1 class="page-h">OTC</h1>
-        <p class="page-sub">Sell a pump.fun coin at your price, or buy someone's offer. Coins wait in Payday's on-chain locker; nobody holds them for you.</p>
+        <p class="page-sub">Trade straight with another person at a fixed price, not through the pool. Sell a pump.fun coin at your price, or buy someone's offer. Coins wait in an on-chain locker run by Payday, the OTC app this page uses; nobody holds them for you.</p>
         <div class="tool-narrow"><div class="otc-msg" id="otcMsg"></div><div id="otcTop"><div class="card">${B.skeleton(3)}</div></div></div>`;
       const top = $("#otcTop", root), msg = $("#otcMsg", root);
       let cfg;

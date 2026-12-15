@@ -114,7 +114,7 @@
 
   // ---------- pins and recents ----------
   const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-  const pins = () => store.get("pins", ["basket", "swap", "create"]);
+  const pins = () => store.get("pins", []);
   function togglePin(id) { const p = pins(); store.set("pins", p.includes(id) ? p.filter((x) => x !== id) : [...p, id]); renderNav(); if (route().id === "home") render(); }
   function pushRecent(id) { if (id === "home") return; store.set("recent", [id, ...store.get("recent", []).filter((x) => x !== id)].slice(0, 6)); }
 
@@ -122,7 +122,12 @@
   // B.tool({ id, group: "Discover"|"Trade"|"Launch"|"Tools", title, desc, icon, order, hidden, needsWallet,
   //          render(root, arg) }) — render fills root; arg is the part of the hash after the id (#/coin/<arg>).
   const GROUPS = ["Discover", "Tools", "Trade", "Launch", "Token", "Privacy", "Create", "Write", "Images", "Data", "Wallets", "Dev", "Calculators"];
-  const OPEN_BY_DEFAULT = ["Discover", "Trade", "Launch", "Tools"];
+  const OPEN_BY_DEFAULT = ["Discover", "Trade", "Tools"];
+  // Plain-English names for the groups tools register under (t.group stays the key).
+  const LABELS = { Tools: "All tools", Token: "Check and clean up", Data: "On-chain data", Dev: "Developer", Write: "AI writing", Images: "Image tools" };
+  const label = (g) => LABELS[g] || g;
+  // What a first-time visitor most likely came for, shown first on home and in empty search.
+  const START = ["swap", "check", "create", "reclaim", "agents", "basket"];
   const isOpen = (g) => store.get("navOpen", OPEN_BY_DEFAULT).includes(g) || list_has_active(g) || (g === "Tools" && Object.keys(SUBS).some(list_has_active));
   const list_has_active = (g) => byGroup(g).some((t) => t.id === route().id);
   function toggleGroup(g) { const o = store.get("navOpen", OPEN_BY_DEFAULT); store.set("navOpen", o.includes(g) ? o.filter((x) => x !== g) : [...o, g]); renderNav(); }
@@ -132,19 +137,19 @@
   const byGroup = (g) => visible().filter((t) => t.group === g).sort((a, b) => a.order - b.order);
 
   // Groups after Tools (Trade, Launch, Token...) sit inside it as icon rows that open their own list.
-  const SUBS = { Trade: "repeat", Launch: "rocket", Token: "coins", Privacy: "eye-off", Create: "wand-sparkles", Write: "pen-line", Images: "image", Data: "database", Wallets: "wallet", Dev: "code", Calculators: "calculator" };
+  const SUBS = { Trade: "repeat", Launch: "rocket", Token: "coins", Wallets: "wallet", Privacy: "eye-off", Data: "database", Create: "wand-sparkles", Write: "pen-line", Images: "image", Calculators: "calculator", Dev: "code" };
   function renderNav() {
     const r = route().id;
     const link = (t, cls = "") => `<a href="#/${t.id}" class="${cls} ${r === t.id ? "on" : ""}">${icon(t.icon)}<span>${esc(t.title)}</span><button class="icon-btn pin ${pins().includes(t.id) ? "pinned" : ""}" data-pin="${t.id}" aria-label="${pins().includes(t.id) ? "Unpin" : "Pin"} ${esc(t.title)}">${icon("star")}</button></a>`;
     const subs = Object.keys(SUBS).filter((g) => byGroup(g).length);
-    $("#nav").innerHTML = GROUPS.filter((g) => !SUBS[g]).map((g) => {
+    $("#nav").innerHTML = `<a href="#/" class="${r === "home" ? "on" : ""}">${icon("house")}<span>Home</span></a>` + GROUPS.filter((g) => !SUBS[g]).map((g) => {
       const list = byGroup(g); if (!list.length && !(g === "Tools" && subs.length)) return "";
       const open = isOpen(g), count = list.length + (g === "Tools" ? subs.reduce((n, x) => n + byGroup(x).length, 0) : 0);
       const inner = g !== "Tools" ? "" : subs.map((x) => {
         const o = isOpen(x), items = byGroup(x);
-        return `<button class="nav-sub" data-group="${x}" aria-expanded="${o}">${icon(SUBS[x])}<span>${x}</span><span class="num">${items.length}${icon(o ? "chevron-down" : "chevron-right")}</span></button>${o ? `<div class="nav-in">${items.map((t) => link(t)).join("")}</div>` : ""}`;
+        return `<button class="nav-sub" data-group="${x}" aria-expanded="${o}">${icon(SUBS[x])}<span>${label(x)}</span><span class="num">${items.length}${icon(o ? "chevron-down" : "chevron-right")}</span></button>${o ? `<div class="nav-in">${items.map((t) => link(t)).join("")}</div>` : ""}`;
       }).join("");
-      return `<div><button class="nav-group-h" data-group="${g}" aria-expanded="${open}"><span>${g}</span><span class="num">${count}${icon(open ? "chevron-down" : "chevron-right")}</span></button>${!open ? "" : list.map((t) => link(t)).join("") + inner}</div>`;
+      return `<div><button class="nav-group-h" data-group="${g}" aria-expanded="${open}"><span>${label(g)}</span><span class="num">${count}${icon(open ? "chevron-down" : "chevron-right")}</span></button>${!open ? "" : list.map((t) => link(t)).join("") + inner}</div>`;
     }).join("");
     $("#nav").querySelectorAll("[data-group]").forEach((b) => (b.onclick = () => toggleGroup(b.dataset.group)));
     $("#nav").querySelectorAll("[data-pin]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); togglePin(b.dataset.pin); }));
@@ -163,7 +168,7 @@
     document.getElementById("app").classList.remove("menu");
     if (!t) { view.innerHTML = `<h1 class="page-h">Not here</h1><p class="page-sub">That page doesn't exist.</p><a class="btn btn-ghost" href="#/">Back home</a>`; return; }
     pushRecent(id); renderNav();
-    $("#topTitle").innerHTML = id === "home" ? `<span>Home</span>` : `<a href="#/">Home</a><i>/</i>${t.group && !t.hidden ? `<span class="muted">${esc(t.group)}</span><i>/</i>` : ""}<span>${esc(t.title)}</span>`;
+    $("#topTitle").innerHTML = id === "home" ? `<span>Home</span>` : `<a href="#/">Home</a><i>/</i>${t.group && !t.hidden ? `<span class="muted">${esc(label(t.group))}</span><i>/</i>` : ""}<span>${esc(t.title)}</span>`;
     document.title = id === "home" ? "edgekit · every Solana tool" : `${t.title} · edgekit`;
     view.innerHTML = "";
     const root = document.createElement("div");
@@ -234,11 +239,11 @@
   function closePalette() { $("#palette").hidden = true; }
   function paintPalette(q, coins = null) {
     const ql = q.toLowerCase().trim();
-    const ts = visible().filter((t) => !ql || (t.title + " " + (t.desc || "") + " " + t.group).toLowerCase().includes(ql)).slice(0, 8);
-    palItems = [...ts.map((t) => ({ href: `#/${t.id}`, html: `${icon(t.icon)}<span class="t">${esc(t.title)}</span><span class="r dim">${esc(t.group)}</span>` })),
+    const ts = ql ? visible().filter((t) => (t.title + " " + (t.desc || "") + " " + t.group + " " + label(t.group)).toLowerCase().includes(ql)).slice(0, 8) : START.map((id) => tools.get(id)).filter((t) => t && !t.hidden);
+    palItems = [...ts.map((t) => ({ href: `#/${t.id}`, html: `${icon(t.icon)}<span class="t">${esc(t.title)}</span><span class="r dim">${esc(label(t.group))}</span>` })),
       ...(coins || []).map((c) => ({ href: `#/coin/${c.mint}`, html: `${avatar(c, "av-sm")}<span class="t">${esc(c.name)}</span><span class="dim">${esc(c.symbol)}</span><span class="r num muted">${fmt.usd(c.mcap)}</span>` }))];
     palIdx = 0;
-    const tHtml = ts.length ? `<div class="pal-h">Tools</div>` + palItems.slice(0, ts.length).map((it, i) => `<div class="pal-item" data-i="${i}">${it.html}</div>`).join("") : "";
+    const tHtml = ts.length ? `<div class="pal-h">${ql ? "Tools" : "Start here"}</div>` + palItems.slice(0, ts.length).map((it, i) => `<div class="pal-item" data-i="${i}">${it.html}</div>`).join("") : "";
     const cHtml = coins == null ? (ql.length >= 2 ? `<div class="pal-h">Coins</div>${skeleton(2)}` : "") : coins.length ? `<div class="pal-h">Coins</div>` + palItems.slice(ts.length).map((it, i) => `<div class="pal-item" data-i="${i + ts.length}">${it.html}</div>`).join("") : ql.length >= 2 ? `<div class="empty">No coins match "${esc(q)}".</div>` : "";
     $("#paletteList").innerHTML = tHtml + cHtml || `<div class="empty">Nothing matches.</div>`;
     $("#paletteList").querySelectorAll(".pal-item").forEach((el) => { el.onclick = () => go(+el.dataset.i); el.onmousemove = () => sel(+el.dataset.i); });
@@ -267,18 +272,24 @@
   const HOME = {
     id: "home", title: "Home",
     render(root) {
-      const pinned = pins().map((id) => tools.get(id)).filter(Boolean);
-      const recent = store.get("recent", []).map((id) => tools.get(id)).filter((t) => t && !pins().includes(t.id)).slice(0, 4);
+      const pinned = pins().map((id) => tools.get(id)).filter((t) => t && !t.hidden);
+      const start = START.map((id) => tools.get(id)).filter((t) => t && !t.hidden);
+      const seen = new Set([...pinned, ...start].map((t) => t.id));
+      const recent = store.get("recent", []).map((id) => tools.get(id)).filter((t) => t && !t.hidden && !seen.has(t.id)).slice(0, 4);
       const tile = (t) => `<a class="tile" href="#/${t.id}">${icon(t.icon)}<div><b>${esc(t.title)}</b><span>${esc(t.desc || "")}</span></div></a>`;
+      // Same order as the menu; each group folds so the page stays short on a phone.
+      const groups = ["Discover", ...Object.keys(SUBS)].filter((g) => byGroup(g).length);
       root.innerHTML = `
-        <section class="hero"><h1>Every Solana tool. One place.</h1>
-          <p>Trade, launch, check a coin and clean up your wallet. You sign everything; we never hold your coins.</p>
+        <section class="hero"><h1>Every Solana tool in one place</h1>
+          <p>Swap, check a coin before you buy, launch a coin, clean up your wallet, or let your AI agent do it. You sign every transaction; edgekit never holds your coins.</p>
           <div class="hero-cta"><button class="btn" id="heroSearch">${icon("search")}Find a tool or coin <kbd>Ctrl K</kbd></button></div></section>
         ${pinned.length ? `<div class="sec-h"><h2>Pinned</h2></div><div class="tiles">${pinned.map(tile).join("")}</div>` : ""}
+        <div class="sec-h"><h2>Start here</h2></div><div class="tiles tiles-start">${start.map(tile).join("")}</div>
         ${recent.length ? `<div class="sec-h"><h2>Recent</h2></div><div class="tiles">${recent.map(tile).join("")}</div>` : ""}
         <div class="sec-h"><h2>Top volume on Solana, 24h</h2><a href="#/trending">See all</a></div>
         <div class="card" style="padding:6px" id="homeFeed">${skeleton(5)}</div>
-        ${GROUPS.map((g) => byGroup(g).length ? `<div class="sec-h"><h2>${g}</h2><span class="muted num">${byGroup(g).length}</span></div><div class="tiles">${byGroup(g).map(tile).join("")}</div>` : "").join("")}`;
+        <div class="sec-h"><h2>All tools</h2><span class="muted num">${visible().filter((t) => t.group).length}</span></div>
+        <div class="groups">${groups.map((g) => `<details class="group"><summary>${icon(SUBS[g] || "trending-up")}<span>${esc(label(g))}</span><span class="num">${byGroup(g).length}${icon("chevron-down")}</span></summary><div class="tiles">${byGroup(g).map(tile).join("")}</div></details>`).join("")}</div>`;
       $("#heroSearch", root).onclick = openPalette;
       api("/api/feed/volume").then((list) => { if (alive(root)) $("#homeFeed", root).innerHTML = list.length ? `<div class="rows">${list.slice(0, 8).map((c) => coinRow(c, { right: volRight(c) })).join("")}</div>` : `<div class="empty">The coins with the most trading in the last 24 hours appear here.</div>`; })
         .catch(() => { if (alive(root)) $("#homeFeed", root).innerHTML = `<div class="empty">Couldn't load top volume. <a href="#/trending" class="muted">Try again</a></div>`; });

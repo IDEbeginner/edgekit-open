@@ -65,7 +65,13 @@
   async function load(root, el, path, retry, rows = 6) {
     el.innerHTML = `${path.includes("/holders") ? `<p class="note" style="margin-bottom:10px">Big coins can take up to a minute: every holder account is read from chain.</p>` : ""}<div class="card">${skeleton(rows)}</div>`;
     try { return await api(path); }
-    catch (e) { if (alive(root)) { el.innerHTML = errBox(e.message, true); $("[data-retry]", el).onclick = retry; } return null; }
+    catch (e) {
+      if (!alive(root)) return null;
+      // A 4xx (not a rate limit) is about what was pasted: retrying won't help, so offer a fresh box instead.
+      if (e.status >= 400 && e.status < 500 && e.status !== 429) el.innerHTML = errBox(e.message, false, "warn") + `<div class="links" style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="#/${location.hash.split("/")[1] || ""}">Paste another address</a></div>`;
+      else { el.innerHTML = errBox(e.message, true); $("[data-retry]", el).onclick = retry; }
+      return null;
+    }
   }
   const holderRow = (h, i, d) => `<div class="row"><span class="dim num dt-rank">${i + 1}</span><div class="row-main"><div class="row-name">${copyBtn(h.owner)}</div><div class="row-sub">${esc(h.label || "")}</div></div><div class="row-r dt-row-r"><span class="num">${h.pct != null ? h.pct + "%" : "–"}</span><span class="dim num">${fmt.units(h.amount, d, 2)}</span></div></div>`;
 
@@ -178,7 +184,7 @@
   B.tool({
     id: "prio-fee", group: "Data", title: "Priority fees", desc: "What to tip to land a transaction now", icon: "gauge", order: 40,
     render(root) {
-      const el = page(root, "Priority fees", "Recent priority fees from about the last minute of blocks, per compute unit and for a 200,000 CU transaction.");
+      const el = page(root, "Priority fees", "The extra tip that gets a transaction in faster right now, from about the last minute of blocks. Shown in SOL for a typical transaction (200,000 compute units, or CU), and per CU for bots and devs.");
       let pick = B.store.get("prioFor", "all");
       if (!FOR.some(([v]) => v === pick)) pick = "all";
       const paint = async () => {
@@ -187,9 +193,9 @@
         const lv = $("#lv", el), r = await load(root, lv, `/api/data/fees?for=${pick}`, paint, 4);
         if (!r || !alive(root)) return;
         const mid = r.levels.find((l) => l.level === "medium");
-        lv.innerHTML = `<div class="dt-stack">${mid ? head("Medium priority fee", `${fmt.sol(mid.lamports, 9)} SOL`, "", `For a ${Number(r.cu || 200000).toLocaleString("en-US")} CU transaction · ${mid.microLamports.toLocaleString("en-US")} micro-lamports per CU`) : ""}
+        lv.innerHTML = `<div class="dt-stack">${mid ? head("Medium priority fee", `${fmt.sol(mid.lamports, 9)} SOL`, "", `${mid.microLamports ? "" : "Many recent transactions paid no tip · "}For a ${Number(r.cu || 200000).toLocaleString("en-US")} CU transaction · ${mid.microLamports.toLocaleString("en-US")} micro-lamports per CU`) : ""}
           <div class="card" style="padding:6px"><div class="rows dt-rows">${r.levels.map((l) => `<div class="row"><div class="row-main"><div class="row-name">${LEVEL[l.level] || esc(l.level)}</div><div class="row-sub num dt-wrap">${l.microLamports.toLocaleString("en-US")} micro-lamports per CU</div></div><div class="row-r num">${fmt.sol(l.lamports, 9)} SOL</div></div>`).join("")}</div></div>
-          <p class="note">An estimate, not a promise. The 5,000 lamport base fee per signature is extra.</p>
+          <p class="note">An estimate, not a promise. The base fee of 0.000005 SOL per signature is extra. Most wallets set this tip for you.</p>
           <div class="links"><button class="btn btn-ghost btn-sm" id="re">${icon("refresh-cw")}Refresh</button></div></div>`;
         $("#re", lv).onclick = paint;
       };
@@ -202,7 +208,7 @@
     id: "dev-coins", group: "Data", title: "Dev history", desc: "Every pump.fun coin a dev made", icon: "history", order: 50,
     async render(root, arg) {
       const el = page(root, "Dev history", "Paste a coin or a wallet to see the other pump.fun coins its creator made.");
-      if (!ADDR.test(arg)) return ask(el, "dev-coins", { name: "Coin or creator wallet", placeholder: "Paste a coin or wallet address", label: "Look up", test: (v) => ADDR.test(v), bad: "That isn't an address. Paste a coin address or a wallet address." });
+      if (!ADDR.test(arg)) return ask(el, "dev-coins", { name: "Coin or creator wallet", placeholder: "Paste a coin or wallet address", label: "Find coins", test: (v) => ADDR.test(v), bad: "That isn't an address. Paste a coin address or a wallet address." });
       const r = await load(root, el, `/api/data/dev?q=${arg}`, () => this.render(root, arg));
       if (!r || !alive(root)) return;
       const grads = r.coins.filter((c) => c.graduated).length;
