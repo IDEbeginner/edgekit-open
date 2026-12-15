@@ -311,3 +311,32 @@ textarea.input{height:auto;min-height:90px;padding:10px 12px;resize:vertical}
 @media (max-width:760px){.top .gh-btn{display:none}.side-foot .gh-side{display:flex;height:40px}}
 @media (max-width:760px){.pal-item{min-height:44px}}
 .tiles-start{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+
+/* UI refresh 2026-12-15: lit primary buttons with a soft sheen, quieter ghost buttons, clearer "you are here" in the menu. */
+.btn{position:relative;overflow:hidden;isolation:isolate;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 78%,#fff) 0%,var(--brand) 55%,color-mix(in srgb,var(--brand) 88%,#000) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.25),0 4px 14px -4px color-mix(in srgb,var(--brand) 55%,transparent);
+  transition:transform .12s ease,box-shadow .2s ease,filter .2s ease,opacity .15s}
+.btn::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.22) 50%,transparent 65%);transform:translateX(-120%);transition:transform .6s ease}
+.btn:hover{opacity:1;filter:brightness(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(0,0,0,.18),0 2px 4px rgba(0,0,0,.25),0 8px 22px -6px color-mix(in srgb,var(--brand) 70%,transparent)}
+.btn:hover::after{transform:translateX(120%)}
+.btn:active{transform:translateY(1px) scale(.99);filter:brightness(.97);opacity:1}
+.btn[disabled],.btn[disabled]:hover{filter:none;transform:none;opacity:.5;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.btn[disabled]::after{display:none}
+.btn-buy{background:linear-gradient(180deg,color-mix(in srgb,var(--buy) 80%,#fff),var(--buy) 55%,color-mix(in srgb,var(--buy) 88%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 4px 14px -4px color-mix(in srgb,var(--buy) 55%,transparent)}
+.btn-sell,.btn-danger{background:linear-gradient(180deg,color-mix(in srgb,var(--sell) 80%,#fff),var(--sell) 55%,color-mix(in srgb,var(--sell) 88%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 4px 14px -4px color-mix(in srgb,var(--sell) 55%,transparent)}
+.btn-ghost{background:linear-gradient(180deg,var(--g1),var(--bg));color:var(--text);box-shadow:inset 0 0 0 1px var(--line2),inset 0 1px 0 rgba(255,255,255,.05)}
+.btn-ghost::after{background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.07) 50%,transparent 65%)}
+.btn-ghost:hover{background:var(--g1);filter:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 45%,var(--line2)),0 4px 14px -8px color-mix(in srgb,var(--brand) 50%,transparent)}
+[data-theme="light"] .btn-ghost{background:linear-gradient(180deg,#fff,var(--g1));box-shadow:inset 0 0 0 1px var(--line2),0 1px 2px rgba(0,0,0,.05)}
+.btn:focus-visible{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--brand)}
+.icon-btn:focus-visible{box-shadow:0 0 0 2px var(--brand)}
+/* Menu: a brand bar marks the page you're on */
+.nav a{position:relative}
+.nav a.on::before{content:"";position:absolute;left:-4px;top:7px;bottom:7px;width:3px;border-radius:3px;background:var(--brand-grad)}
+.nav a:hover{transform:translateX(1px)}
+.nav a{transition:background .12s,color .12s,transform .12s}
+/* Segmented controls and chips pick up the brand when selected */
+.seg button.on{box-shadow:0 0 0 1px color-mix(in srgb,var(--brand) 40%,var(--line)),0 1px 3px rgba(0,0,0,.2)}
+@media (prefers-reduced-motion:reduce){.btn::after{display:none}.btn,.nav a{transition:none}.nav a:hover,.btn:active{transform:none}}

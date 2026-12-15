@@ -209,7 +209,7 @@
   function paintWallet() {
     const b = $("#walletBtn"), a = window.wallet.address;
     b.innerHTML = a ? `<span class="mono">${fmt.short(a)}</span>` : "Connect wallet";
-    b.classList.toggle("btn-ghost", true);
+    b.classList.toggle("btn-ghost", !!a); // lit while it asks you to connect, quiet once connected
   }
   async function connect() {
     // Phone browsers have no wallet extensions: offer to reopen this page inside a wallet app's own browser.
