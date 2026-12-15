@@ -5,6 +5,19 @@ import { mint, wallet, obj, SIG } from "./common.js";
 
 // Drop icons and empty fields so a coin list stays small for an LLM.
 const slim = ({ icon, ...c }) => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null && v !== undefined));
+// The same filters as the Trending and New coins pages (public/tools/discover.js).
+export function filterCoins(list, a = {}) {
+  if (!Array.isArray(list)) return list;
+  const q = String(a.q || "").trim().replace(/^\$/, ""), ca = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(q), ql = q.toLowerCase(), now = Date.now();
+  let out = list.filter((c) =>
+    (!q || (ca ? c.mint === q : String(c.symbol || "").toLowerCase().includes(ql) || String(c.name || "").toLowerCase().includes(ql)))
+    && (!a.launchpad || String(c.launchpad || "").toLowerCase() === String(a.launchpad).toLowerCase())
+    && (a.mcapMin == null || c.mcap >= a.mcapMin) && (a.mcapMax == null || c.mcap <= a.mcapMax)
+    && (a.liquidityMin == null || c.liquidity >= a.liquidityMin) && (a.volMin == null || c.vol >= a.volMin)
+    && (a.maxAgeSeconds == null || (c.created && (now - Date.parse(c.created)) / 1000 <= a.maxAgeSeconds)));
+  if (a.sort) { const d = a.order === "asc" ? 1 : -1; out = [...out].sort((x, y) => (x[a.sort] == null) - (y[a.sort] == null) || d * ((x[a.sort] ?? 0) - (y[a.sort] ?? 0))); }
+  return out.slice(0, a.limit || 30);
+}
 const slimList = (l) => (Array.isArray(l) ? l.map(slim) : l);
 
 const COIN_FIELDS = "price and mcap in USD, liquidity in USD, holders, change1h and change24h in %, vol1h and vol24h in USD, graduated (left the pump.fun curve), created (ISO time)";
@@ -35,6 +48,29 @@ export default [
     map: () => ({}),
     shape: slimList,
   },
+  ...[
+    ["get_trending", "Trending memecoins", "/api/trending", "Memecoins moving right now (Jupiter's top trending, launchpad coins only: pump.fun, StonkFun, Raydium LaunchLab, Meteora, letsbonk...), in trending order. Up to 60 coins."],
+    ["get_new_coins", "New coins", "/api/newcoins", "Coins launched in the last 24 hours, newest first. Up to 150 coins."],
+  ].map(([name, title, path, what]) => ({
+    name, title, group: "Discover", kind: "read",
+    description: `${what} Each coin: mint, name, symbol, launchpad, created and graduated (ISO), mcap, change (% over the window), liquidity, vol / buyVol / sellVol (USD over the window), buys, sells, traders, holders, top10 and dev (% of supply), devMints and devMigrations (the dev's launches), organic score (0-100), mintOff and freezeOff (authority revoked), socials. Optional filters: q (ticker or name, or an exact mint), launchpad, market cap range, min liquidity, min volume, launched within N seconds; sort by mcap, liquidity or vol.`,
+    input: obj({
+      window: { type: "string", enum: ["5m", "1h", "6h", "24h"], description: "Window for change, volume and txns (default 1h)" },
+      q: { type: "string", maxLength: 64, description: "Ticker or name to match, or an exact mint address" },
+      launchpad: { type: "string", maxLength: 40, description: "Only this launchpad, e.g. pump.fun, stonkfun, raydium-launchlab, met-dbc, letsbonk.fun" },
+      mcapMin: { type: "number", minimum: 0, description: "Minimum market cap, USD" },
+      mcapMax: { type: "number", minimum: 0, description: "Maximum market cap, USD" },
+      liquidityMin: { type: "number", minimum: 0, description: "Minimum liquidity, USD" },
+      volMin: { type: "number", minimum: 0, description: "Minimum volume over the window, USD" },
+      maxAgeSeconds: { type: "integer", minimum: 1, description: "Only coins launched within this many seconds" },
+      sort: { type: "string", enum: ["mcap", "liquidity", "vol"], description: "Sort by this field instead of the list's own order" },
+      order: { type: "string", enum: ["desc", "asc"], description: "Sort direction (default desc: highest first)" },
+      limit: { type: "integer", minimum: 1, maximum: 150, description: "At most this many coins (default 30)" },
+    }),
+    route: { method: "GET", path },
+    map: (a) => ({ query: { w: a.window || "1h" } }),
+    shape: (list, a) => filterCoins(list, a).map(slim),
+  })),
   {
     name: "get_prices", title: "Token prices", group: "Discover", kind: "read",
     description: "USD prices for up to 50 token mints from Jupiter. Returns an object keyed by mint: { usd, decimals }. A mint Jupiter doesn't price is missing from the reply. SOL is So11111111111111111111111111111111111111112.",

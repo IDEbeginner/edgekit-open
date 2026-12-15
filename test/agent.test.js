@@ -156,3 +156,24 @@ test("client: builtTxs finds wallet-only transactions in every reply shape and s
   assert.equal(builtTxs({ transactions: [{ tx: "A", sign: ["mint"] }] }), null);
   assert.equal(builtTxs({ txs: [] }), null);
 });
+
+test("get_trending / get_new_coins filters; a browser GET of /mcp goes to the agents page", async () => {
+  const { filterCoins } = await import("../src/agent/defs/market.js");
+  const now = Date.now(), ago = (s) => new Date(now - s * 1000).toISOString();
+  const list = [
+    { mint: "So11111111111111111111111111111111111111112", symbol: "AAA", name: "Alpha", launchpad: "pump.fun", mcap: 50_000, liquidity: 9_000, vol: 4_000, created: ago(100) },
+    { mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "BBB", name: "Beta", launchpad: "stonkfun", mcap: 900_000, liquidity: 80_000, vol: 70_000, created: ago(90_000) },
+    { mint: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", symbol: "CCC", name: "alphabet", launchpad: "pump.fun", mcap: null, liquidity: 1, vol: 1, created: ago(10) },
+  ];
+  assert.deepEqual(filterCoins(list, { q: "alpha" }).map((c) => c.symbol), ["AAA", "CCC"]);
+  assert.deepEqual(filterCoins(list, { q: list[1].mint }).map((c) => c.symbol), ["BBB"]);
+  assert.deepEqual(filterCoins(list, { launchpad: "PUMP.FUN", mcapMin: 10_000 }).map((c) => c.symbol), ["AAA"]);
+  assert.deepEqual(filterCoins(list, { maxAgeSeconds: 3600 }).map((c) => c.symbol), ["AAA", "CCC"]);
+  assert.deepEqual(filterCoins(list, { sort: "mcap" }).map((c) => c.symbol), ["BBB", "AAA", "CCC"]);
+  assert.deepEqual(filterCoins(list, { sort: "mcap", order: "asc" }).map((c) => c.symbol), ["AAA", "BBB", "CCC"]);
+  assert.equal(filterCoins(list, { limit: 1 }).length, 1);
+  const { handle } = await import("../src/index.js");
+  const r = await handle(new Request("https://edgekit.example/mcp", { headers: { accept: "text/html" } }), {}, { waitUntil() {} });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), "/#/agents");
+});

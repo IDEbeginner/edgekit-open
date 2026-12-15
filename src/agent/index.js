@@ -131,6 +131,8 @@ async function mcpOne(msg, deps) {
 }
 
 async function mcp(req, deps) {
+  // A person opening /mcp in a browser gets the page that explains how to connect; MCP clients POST.
+  if (req.method === "GET" && /text\/html/.test(req.headers.get("accept") || "")) return new Response(null, { status: 302, headers: { location: "/#/agents" } });
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST, OPTIONS" } });
   let msg;
   try { msg = await body(req, AGENT_MAX_BODY); } catch (e) { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: e.message } }, 400); }
