@@ -62,6 +62,11 @@
     .tr-tbl{padding:0;overflow:hidden}
     .tr-head,.tr-row{display:grid;grid-template-columns:minmax(260px,2.4fr) .8fr .7fr .8fr .8fr minmax(230px,1.5fr);gap:12px;align-items:center;padding:10px 16px}
     .tr-head{font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
+    .tr-sh{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font:inherit;color:inherit;border-radius:4px}
+    .tr-sh:hover,.tr-sh.on{color:var(--text)}
+    .tr-sh:focus-visible{outline:2px solid var(--accent,#9945ff);outline-offset:2px}
+    .tr-sortm{display:none;gap:6px;align-items:center;font-size:12px;color:var(--faint)}
+    .tr-sortm .tr-sh{padding:4px 8px;box-shadow:0 0 0 1px var(--line2);border-radius:999px}
     .tr-row{border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
     .tr-row:last-child{border-bottom:0}
     .tr-row:hover{background:var(--g1)}
@@ -90,6 +95,7 @@
     .tr-lbl{display:none}
     @media (max-width:900px){
       .tr-head{display:none}
+      .tr-sortm{display:flex;flex-wrap:wrap}
       .tr-row{grid-template-columns:repeat(4,1fr);gap:10px 8px;padding:14px}
       .tr-pair,.tr-info{grid-column:1/-1}
       .tr-lbl{display:block;font-size:11px;color:var(--faint);margin-bottom:2px}
@@ -98,9 +104,11 @@
     }
   </style>`;
   B.trendTable = (host, root, { limit = 0 } = {}) => {
-    let w = B.store.get("trendW", "1h"), timer;
-    host.innerHTML = `${TR_CSS}<div class="tr-bar"><div class="seg">${["5m", "1h", "6h", "24h"].map((k) => `<button data-w="${k}">${k.toUpperCase()}</button>`).join("")}</div><span class="note tr-note"></span></div>
-      <div class="card tr-tbl"><div class="tr-head"><span>Coin</span><span>Market cap</span><span>Liquidity</span><span>Volume</span><span>Txns</span><span>Token info</span></div><div class="tr-list">${skeleton(limit || 10)}</div></div>`;
+    let w = B.store.get("trendW", "1h"), timer, last = [], sort = null; // sort: { k, dir } where dir -1 = highest first
+    const SORTS = { mcap: "Market cap", liquidity: "Liquidity", vol: "Volume" };
+    const sh = (k) => `<button type="button" class="tr-sh" data-sort="${k}">${SORTS[k]}<span class="tr-arrow"></span></button>`;
+    host.innerHTML = `${TR_CSS}<div class="tr-bar"><div class="seg">${["5m", "1h", "6h", "24h"].map((k) => `<button data-w="${k}">${k.toUpperCase()}</button>`).join("")}</div><div class="tr-sortm"><span>Sort</span>${Object.keys(SORTS).map(sh).join("")}</div><span class="note tr-note"></span></div>
+      <div class="card tr-tbl"><div class="tr-head"><span>Coin</span><span>${sh("mcap")}</span><span>${sh("liquidity")}</span><span>${sh("vol")}</span><span>Txns</span><span>Token info</span></div><div class="tr-list">${skeleton(limit || 10)}</div></div>`;
     const listEl = $(".tr-list", host), note = $(".tr-note", host);
     const n = (x) => (x == null ? "–" : fmt.num(x));
     const chip = (cls, ic, text, tip) => `<span class="tr-chip ${cls}" title="${esc(tip)}">${icon(ic)}${text}</span>`;
@@ -131,6 +139,18 @@
           ${chip(safe ? "good" : "bad", safe ? "shield-check" : "shield-off", safe ? "Safe" : "Mint on", safe ? "Mint and freeze authority are revoked" : "The creator can still mint more or freeze wallets")}
         </div></div>`;
     };
+    // Trending order until a column is picked; a click sorts highest first, the next click lowest first. Missing values go last.
+    const paint = () => {
+      const list = sort ? [...last].sort((a, b) => (a[sort.k] == null) - (b[sort.k] == null) || sort.dir * ((a[sort.k] ?? 0) - (b[sort.k] ?? 0))) : last;
+      listEl.innerHTML = list.length ? list.map(row).join("") : `<div class="empty">No memecoins trending in this window yet. Try a longer one.</div>`;
+      host.querySelectorAll("[data-sort]").forEach((b) => {
+        const on = sort?.k === b.dataset.sort;
+        b.classList.toggle("on", on);
+        b.querySelector(".tr-arrow").textContent = on ? (sort.dir < 0 ? "↓" : "↑") : "";
+        b.setAttribute("aria-label", `Sort by ${SORTS[b.dataset.sort]}${on ? (sort.dir < 0 ? ", highest first" : ", lowest first") : ""}`);
+      });
+    };
+    host.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => { const k = b.dataset.sort; sort = sort?.k === k ? { k, dir: -sort.dir } : { k, dir: -1 }; paint(); }));
     const load = async (quiet) => {
       host.querySelectorAll("[data-w]").forEach((b) => b.classList.toggle("on", b.dataset.w === w));
       if (!quiet) listEl.innerHTML = skeleton(limit || 10);
@@ -138,7 +158,7 @@
         let list = await api(`/api/trending?w=${w}`);
         if (!alive(root)) return;
         if (limit) list = list.slice(0, limit);
-        listEl.innerHTML = list.length ? list.map(row).join("") : `<div class="empty">No memecoins trending in this window yet. Try a longer one.</div>`;
+        last = list; paint();
         note.textContent = limit ? "Updates every 30 seconds" : `${list.length} coins · updates every 30 seconds`;
       } catch (e) { if (alive(root) && !quiet) { listEl.innerHTML = `<div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm tr-retry">Try again</button></div>`; $(".tr-retry", host).onclick = () => load(); } }
       clearTimeout(timer); timer = setTimeout(() => alive(root) && load(true), 30_000);
