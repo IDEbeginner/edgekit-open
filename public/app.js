@@ -282,7 +282,7 @@
       root.innerHTML = `
         <section class="hero"><h1>Every Solana tool in one place</h1>
           <p>Swap, check a coin before you buy, launch a coin, clean up your wallet, or let your AI agent do it. You sign every transaction; edgekit never holds your coins.</p>
-          <div class="hero-cta"><button class="btn" id="heroSearch">${icon("search")}Find a tool or coin <kbd>Ctrl K</kbd></button></div></section>
+          <div class="hero-cta"><button class="btn" id="heroSearch">${icon("search")}Find a tool or coin <kbd>Ctrl K</kbd></button><a class="btn btn-ghost" href="#/ask">${icon("message-square")}Ask edgekit</a></div></section>
         ${pinned.length ? `<div class="sec-h"><h2>Pinned</h2></div><div class="tiles">${pinned.map(tile).join("")}</div>` : ""}
         <div class="sec-h"><h2>Start here</h2></div><div class="tiles tiles-start">${start.map(tile).join("")}</div>
         ${recent.length ? `<div class="sec-h"><h2>Recent</h2></div><div class="tiles">${recent.map(tile).join("")}</div>` : ""}

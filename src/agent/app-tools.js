@@ -199,6 +199,12 @@ export default [
   "desc": "Grind a wallet address that starts or ends how you want"
  },
  {
+  "id": "ask",
+  "group": "Discover",
+  "title": "Ask edgekit",
+  "desc": "Ask anything about Solana coins in plain English. Answers use live data."
+ },
+ {
   "id": "live",
   "group": "Discover",
   "title": "Live on pump.fun",
