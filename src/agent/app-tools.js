@@ -463,6 +463,12 @@ export default [
   "desc": "Find look-alike addresses planted in a wallet's history"
  },
  {
+  "id": "trades-csv",
+  "group": "Wallets",
+  "title": "Export my trades",
+  "desc": "A wallet's trades and transfers as a CSV"
+ },
+ {
   "id": "multisend",
   "group": "Wallets",
   "title": "Multisend",

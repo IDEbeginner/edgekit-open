@@ -28,6 +28,7 @@ import { ask } from "./ask.js";
 import { loreRoute } from "./lore.js";
 import { larpRoute } from "./larp.js";
 import { suggest, bounties } from "./contribute.js";
+import { history } from "./history.js";
 
 const edge = (s) => ({ "cache-control": `public, max-age=${s}` });
 
@@ -139,6 +140,7 @@ async function api(req, env, ctx, url) {
   if (path.startsWith("/api/dbc/")) return dbc(req, env, url, { body, limited, refuseBlocked, json });
   if (path.startsWith("/api/otc/")) return otc(req, env, url, { body, limited, refuseBlocked, json });
   if (path.startsWith("/api/flow/")) return tokenFlow(req, env, url, { body, limited, json });
+  if (path === "/api/history") return history(req, env, url, { limited, json });
   if (path.startsWith("/api/wrapped/")) return wrapped(req, env, url, { body, limited, refuseBlocked, json });
   if (path.startsWith("/api/rings/")) return rings(req, env, url, { body, limited, json });
   if (path.startsWith("/api/privacy/")) return privacy(req, env, url, { limited, json });
