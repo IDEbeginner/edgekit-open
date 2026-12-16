@@ -22,6 +22,7 @@ import { markets } from "./markets.js";
 import { pay } from "./pay.js";
 import { proof } from "./proof.js";
 import { privacy } from "./privacy.js";
+import { draw } from "./draw.js";
 import { rings } from "./rings.js";
 import { agent, AGENT_PATH } from "./agent/index.js";
 import { ask } from "./ask.js";
@@ -142,6 +143,7 @@ async function api(req, env, ctx, url) {
   if (path.startsWith("/api/wrapped/")) return wrapped(req, env, url, { body, limited, refuseBlocked, json });
   if (path.startsWith("/api/rings/")) return rings(req, env, url, { body, limited, json });
   if (path.startsWith("/api/privacy/")) return privacy(req, env, url, { limited, json });
+  if (path === "/api/draw") return draw(req, env, url, { limited, json });
   if (path.startsWith("/api/proof/")) return proof(req, env, url, { body, limited, json });
   if (path.startsWith("/api/pay/")) return pay(req, env, url, { body, limited, json });
   if (path.startsWith("/api/markets/")) return markets(req, env, url, { body, limited, refuseBlocked, json });

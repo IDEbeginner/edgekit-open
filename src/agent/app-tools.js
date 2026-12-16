@@ -91,6 +91,12 @@ export default [
   "desc": "Every pump.fun coin a dev made"
  },
  {
+  "id": "giveaway",
+  "group": "Data",
+  "title": "Fair giveaway",
+  "desc": "Pick random winners from a coin's holders or a list, in a way anyone can check"
+ },
+ {
   "id": "holders",
   "group": "Data",
   "title": "Holder snapshot",
