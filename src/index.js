@@ -1,6 +1,7 @@
 // edgekit Worker: static site + JSON API. Non-custodial: we build or fetch transactions, the user's wallet signs.
 import { HttpError, json, body, sameOrigin, limited, addr, blocked, refuseBlocked } from "./http.js";
 import * as F from "./feeds.js";
+import { copycat } from "./copycat.js";
 import * as R from "./rpc.js";
 import * as S from "./swap.js";
 import { tools } from "./tools.js";
@@ -51,6 +52,7 @@ async function api(req, env, ctx, url) {
   if (path === "/api/suggest" && method === "POST") return suggest(req, env);
   if (path === "/api/bounties" && method === "GET") return cached(req, ctx, 60, () => bounties(env));
   if (path === "/api/larp") return larpRoute(req, env, url, { limited, json });
+  if (path === "/api/copycat") return copycat(req, env, url, { limited, json });
   if (path === "/api/lore") return loreRoute(req, env, url, { limited, json });
   if (path === "/api/ask" && method === "POST") return ask(req, env, ctx, url, (r) => handle(r, env, ctx));
   if (path === "/api/newcoins" && method === "GET") return cached(req, ctx, 30, () => F.newCoins(env, url.searchParams.get("w") || "1h"));

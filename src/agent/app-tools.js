@@ -403,6 +403,12 @@ export default [
   "desc": "What you'd really get for a coin, and how much it can take"
  },
  {
+  "id": "copycat",
+  "group": "Token",
+  "title": "Copycat check",
+  "desc": "Find every coin with the same ticker and compare them"
+ },
+ {
   "id": "domain",
   "group": "Token",
   "title": "Domain check",
