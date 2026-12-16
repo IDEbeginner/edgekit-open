@@ -1,7 +1,7 @@
-// Wallet tools (T6): close empty token accounts, burn, multisend, token check.
+// Wallet tools (T6): close empty token accounts, withdraw surplus rent, burn, multisend, token check.
 // Every builder reads the wallet's accounts from chain itself, builds unsigned v0 transactions with the wallet as fee
 // payer and the only signer, and keeps each one under 1232 bytes. The server never signs anything.
-import { PublicKey, SystemProgram, ComputeBudgetProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { PublicKey, SystemProgram, ComputeBudgetProgram, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import {
   TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, NATIVE_MINT, ExtensionType, AccountState,
   unpackAccount, unpackMint, getExtensionTypes, getAccountLen, getAccountTypeOfMintType,
@@ -15,10 +15,10 @@ import { HttpError, ADDR } from "./http.js";
 import { rpcCall } from "./rpc.js";
 import * as F from "./feeds.js";
 
-export const MAX_TX = 1232, MAX_ROWS = 200, MAX_CLOSE = 200;
+export const MAX_TX = 1232, MAX_ROWS = 200, MAX_CLOSE = 200, MAX_EXCESS = 200;
 export const PRICE = 20_000; // micro-lamports per compute unit: 0.02 lamports/CU, modest
 // Compute unit budget per item, generous so a tx never runs out (Token-2022 with extensions costs more).
-export const CU = { close: 5_000, burn: 15_000, transfer: 15_000, ata: 30_000, sol: 300 }; // measured on mainnet sim 2026-12-03: close ~150, T22 ATA create + transfer ~22k
+export const CU = { close: 5_000, excess: 5_000, burn: 15_000, transfer: 15_000, ata: 30_000, sol: 300 }; // measured on mainnet sim 2026-12-03: close ~150, T22 ATA create + transfer ~22k; excess: 4 accounts with both programs ~2.5k in LiteSVM
 const BASE_FEE = 5_000n; // lamports per signature
 const U64 = 2n ** 64n - 1n;
 const PROGRAMS = [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID];
@@ -59,7 +59,7 @@ async function tokenAccounts(env, wallet, filter) {
   const r = await rpcCall(env, "getTokenAccountsByOwner", [wallet.toBase58(), filter, { encoding: "base64", ...C }]);
   return r.value.map((v) => {
     const i = info(v.account), program = PROGRAMS.find((p) => p.equals(i.owner));
-    try { return program && { address: new PublicKey(v.pubkey), acc: unpackAccount(new PublicKey(v.pubkey), i, program), program, lamports: BigInt(v.account.lamports) }; } catch { return null; }
+    try { return program && { address: new PublicKey(v.pubkey), acc: unpackAccount(new PublicKey(v.pubkey), i, program), program, lamports: BigInt(v.account.lamports), bytes: i.data.length }; } catch { return null; }
   }).filter(Boolean);
 }
 // The wallet's account for a mint: its ATA when it has one, else the biggest.
@@ -165,6 +165,55 @@ async function close(env, b) {
   return {
     txs: txs.map((t) => t.b64),
     summary: { count: now.length, lamports: String(now.reduce((s, t) => s + t.lamports, 0n)), fees: String(sumFees(txs)), more: ok.length - now.length, skipped, accounts: now.map((t) => t.address.toBase58()) },
+  };
+}
+
+// ---------- 1b. withdraw surplus rent, accounts stay open ----------
+// SIMD-0437 lowers the rent minimum in steps, so an account opened earlier holds more than it needs now. The token
+// programs' WithdrawExcessLamports (one byte, 38; not in @solana/spl-token 0.4) sends everything above the current
+// minimum to the destination. The program works out the amount itself: balance, mint and delegate don't change.
+export const withdrawExcessIx = (source, wallet, program) => new TransactionInstruction({
+  programId: program, data: Buffer.from([38]),
+  keys: [{ pubkey: source, isSigner: false, isWritable: true }, { pubkey: wallet, isSigner: false, isWritable: true }, { pubkey: wallet, isSigner: true, isWritable: false }],
+});
+// Why an account is left out, or null. "empty" ones give back all their rent in Reclaim rent, so they belong there;
+// the program refuses wrapped SOL. Frozen accounts are fine: freezing stops tokens, not rent.
+export function whyNoExcess(acc, wallet) {
+  if (!acc.owner.equals(wallet)) return "owner";
+  if (acc.isNative) return "wrapped";
+  if (whyNotClose(acc, wallet) === null) return "empty";
+  return null;
+}
+// rows [{surplus}] → the ones worth a transaction, biggest first. One account adds its compute price to the fee.
+export function worthIt(rows) {
+  const cost = BigInt(CU.excess * PRICE) / 1_000_000n;
+  return rows.filter((r) => r.surplus > cost).sort((a, b) => (b.surplus > a.surplus ? 1 : b.surplus < a.surplus ? -1 : 0));
+}
+async function excess(env, b) {
+  const wallet = walletKey(b.wallet);
+  const all = (await Promise.all(PROGRAMS.map((p) => tokenAccounts(env, wallet, { programId: p.toBase58() })))).flat();
+  const skipped = {}, rows = [];
+  for (const t of all) {
+    const why = whyNoExcess(t.acc, wallet);
+    if (why) skipped[why] = (skipped[why] || 0) + 1; else rows.push(t);
+  }
+  // The minimum is read live, once per account size: it changes with each step, so it's never hard-coded.
+  const min = new Map(await Promise.all([...new Set(rows.map((t) => t.bytes))].map(async (n) => [n, await rentFor(env, n)])));
+  for (const t of rows) t.surplus = t.lamports - min.get(t.bytes);
+  const ok = worthIt(rows), now = ok.slice(0, MAX_EXCESS);
+  const built = now.length ? pack(wallet, now.map((t) => ({ ixs: [withdrawExcessIx(t.address, wallet, t.program)], cu: CU.excess })), await blockhash(env)) : [];
+  // Biggest first, so only a last transaction of crumbs can cost more than it returns: leave it out.
+  const txs = [], done = []; let at = 0;
+  for (const t of built) {
+    const part = now.slice(at, at + t.n); at += t.n;
+    if (part.reduce((s, x) => s + x.surplus, 0n) > t.fee) { txs.push(t); done.push(...part); }
+  }
+  return {
+    txs: txs.map((t) => t.b64),
+    summary: {
+      count: done.length, lamports: String(done.reduce((s, t) => s + t.surplus, 0n)), fees: String(sumFees(txs)), more: ok.length - now.length, skipped,
+      accounts: done.map((t) => ({ address: t.address.toBase58(), mint: t.acc.mint.toBase58(), lamports: String(t.surplus) })),
+    },
   };
 }
 
@@ -354,7 +403,7 @@ export async function tools(req, env, url, { body, limited, refuseBlocked, json 
   const p = url.pathname, method = req.method;
   const cm = p.match(/^\/api\/tools\/check\/([^/]+)$/);
   if (cm && method === "GET") { await limited(env, req, "check"); return json(await check(env, cm[1])); }
-  const route = { "/api/tools/close": close, "/api/tools/burn": burn, "/api/tools/multisend": multisend }[p];
+  const route = { "/api/tools/close": close, "/api/tools/excess": excess, "/api/tools/burn": burn, "/api/tools/multisend": multisend }[p];
   if (route && method === "POST") {
     refuseBlocked(env, req);
     await limited(env, req, "tools");

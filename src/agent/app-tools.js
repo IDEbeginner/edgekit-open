@@ -427,6 +427,12 @@ export default [
   "desc": "Close empty token accounts and get the rent back"
  },
  {
+  "id": "rent-refund",
+  "group": "Token",
+  "title": "Rent refund",
+  "desc": "Get surplus SOL back from token accounts you keep"
+ },
+ {
   "id": "check",
   "group": "Token",
   "title": "Token check",

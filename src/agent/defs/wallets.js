@@ -50,6 +50,14 @@ export default [
     next: "Sign every entry of `txs` with `wallet` and send each one with send_transaction, all within about a minute of building (they share one blockhash and don't depend on each other). If summary.more > 0, call this tool again after they land. If txs is empty there is nothing to close. If one fails, call this tool again for a fresh list rather than resending an old one.",
   },
   {
+    name: "withdraw_excess_rent_build", title: "Withdraw surplus rent, keep the accounts", group: "Token", kind: "transaction",
+    description: "Build transactions that send a wallet the surplus rent in token accounts it keeps open. Solana has lowered its rent minimum, so accounts opened before hold more SOL than they need. Accounts stay open and token balances don't change. Leaves out wrapped SOL (the token program refuses it) and empty accounts (close_empty_accounts_build returns all their rent). Up to 200 accounts per call, biggest first. Returns txs[] (base64, unsigned) and a summary: count, lamports back, network fees (lamports), accounts still to do (`more`), skipped counts, and the accounts (first 20) with mint and surplus.",
+    input: obj({ wallet: wallet("The wallet that owns the token accounts; it signs, pays the fee and gets the SOL") }, ["wallet"]),
+    route: { method: "POST", path: "/api/tools/excess" },
+    shape: (d) => ({ ...d, summary: { ...d.summary, accounts: d.summary.accounts.slice(0, 20) } }),
+    next: "Sign every entry of `txs` with `wallet` and send each one with send_transaction, all within about a minute of building (they share one blockhash and don't depend on each other). If summary.more > 0, call this tool again after they land. If txs is empty there is nothing worth withdrawing. If summary.skipped.empty is above 0, close_empty_accounts_build can return those accounts' full rent.",
+  },
+  {
     name: "burn_tokens_build", title: "Burn tokens", group: "Token", kind: "transaction", destructive: true,
     description: "Build a transaction that permanently destroys some or all of a wallet's balance of one coin, and optionally closes the emptied token account to get its rent back. Burned coins cannot be recovered. Refuses wrapped SOL, coins whose owner must approve burns, and frozen accounts. Provide `all: true` or a raw `amount`. Returns txs[] (one transaction) and a summary (amount and balance in the coin's raw units, decimals, whether the account closes, rentBack in lamports, fees in lamports, note).",
     input: obj({

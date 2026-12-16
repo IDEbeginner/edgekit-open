@@ -13,7 +13,7 @@ It runs as one Cloudflare Worker with static files, a D1 database, R2 for images
 | Discover | Trending, new and live coins, coin pages |
 | Trade | Swap (Jupiter), Basket, Portfolio, OTC |
 | Launch | pump.fun, Raydium LaunchLab / LetsBonk, Meteora DAMM v2, Meteora DBC, fee claims for each |
-| Token | Token check, Can I sell?, Domain check, Reclaim rent, Burn |
+| Token | Token check, Can I sell?, Domain check, Reclaim rent, Rent refund, Burn |
 | Create | One-prompt website builder, logo, meme, banner and CA card makers |
 | Data | Holder snapshot, dev history, transaction decoder, priority fees, who's buying, staking yields, tokenized stocks |
 | Privacy | Private balance, private send and pay links on Helius Privacy Rings, proof cards (prove PnL without showing the wallet), privacy check, Rings activity |
