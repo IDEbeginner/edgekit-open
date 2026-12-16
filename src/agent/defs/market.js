@@ -118,6 +118,18 @@ export default [
     route: { method: "GET", path: "/api/data/tx" },
   },
   {
+    name: "get_coin_lore", title: "Lore check", group: "Data", kind: "read",
+    description: "The real story behind a Solana coin from its mint (CA): where the idea comes from and what its community says, retold only from the coin's own description, the tweet its X link points to (text, author, date) and its website text. Returns oneLine, story, origin (tweet, website, description or unknown), missing (what couldn't be found), the tweet, description, links, name, symbol, launched and mcap. Not a safety check: pair it with get_coin (authorities, holders, dev balance).",
+    input: obj({ mint: mint("The coin's mint address (CA)") }, ["mint"]),
+    route: { method: "GET", path: "/api/lore" },
+  },
+  {
+    name: "why_did_it_fail", title: "Why did it fail?", group: "Data", kind: "read",
+    description: "Explain failed transactions. With sig: the reason in plain words (kind: slippage, sol, tokens, compute, graduated, frozen, expired, busy, exists, owner, bot, other), title, fix, the program that stopped it, its error code and message, and the fee paid (lamports). landed false means it never reached the chain and cost nothing. With wallet: of its last 100 transactions, how many failed, feesLamports spent on failed tries (up to 25 read), reasons ranked by count with a fix each, and the failed rows.",
+    input: obj({ sig: { type: "string", pattern: SIG, patternHint: "a transaction signature", description: "A transaction signature" }, wallet: { type: "string", description: "Or a wallet address" } }, []),
+    route: { method: "GET", path: "/api/data/why" },
+  },
+  {
     name: "get_dev_history", title: "Dev history", group: "Data", kind: "read",
     description: "Every coin a creator has launched. Give a coin's mint to look up its creator, or the creator's wallet directly. Returns the creator wallet, the source (pump = pump.fun's list with market cap and graduation, chain = fallback with names only) and up to 50 coins.",
     input: obj({ q: wallet("A coin mint address or a creator's wallet address") }, ["q"]),

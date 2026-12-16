@@ -340,3 +340,89 @@ textarea.input{height:auto;min-height:90px;padding:10px 12px;resize:vertical}
 /* Segmented controls and chips pick up the brand when selected */
 .seg button.on{box-shadow:0 0 0 1px color-mix(in srgb,var(--brand) 40%,var(--line)),0 1px 3px rgba(0,0,0,.2)}
 @media (prefers-reduced-motion:reduce){.btn::after{display:none}.btn,.nav a{transition:none}.nav a:hover,.btn:active{transform:none}}
+
+/* ---------- Refresh 2026-12-16 (research: docs/research/TRADING-APP-UI.md, TOOLKIT-UX.md) ---------- */
+/* Cool grey ladder instead of flat black; one brand accent; radius scale 8/12/16. */
+:root{--side:#05070a;--bg:#0b0e13;--g1:#121821;--g2:#19212c;--g3:#222c38;--line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.14);
+  --text:#eef1f5;--soft:#a3acb9;--faint:#7c8695;--green:#3fd68b;--red:#ff5470;--r:12px;--r-lg:16px}
+[data-theme="light"]{--side:#f4f6f9;--bg:#fff;--g1:#f3f5f8;--g2:#e9edf2;--g3:#dfe4ea;--line:rgba(10,20,40,.09);--line2:rgba(10,20,40,.16)}
+body{font-variant-numeric:tabular-nums slashed-zero}
+/* Ambient brand light at the top of every page; scrolls away with the content. */
+.main{background:radial-gradient(900px 320px at 30% -140px,rgba(153,69,255,.13),transparent 70%),radial-gradient(700px 280px at 90% -120px,rgba(20,241,149,.07),transparent 70%),var(--bg);background-attachment:local}
+[data-theme="light"] .main{background:radial-gradient(900px 320px at 30% -140px,rgba(153,69,255,.08),transparent 70%),radial-gradient(700px 280px at 90% -120px,rgba(20,241,149,.06),transparent 70%),var(--bg);background-attachment:local}
+.top{background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid var(--line)}
+/* Surfaces: a faint top highlight instead of shadows. */
+.card,.group,.tile{border-radius:var(--r);border-color:var(--line);background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0) 60%),var(--bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.045)}
+[data-theme="light"] .card,[data-theme="light"] .group,[data-theme="light"] .tile{background:var(--bg);box-shadow:0 1px 2px rgba(10,20,40,.05)}
+.input{height:44px;border-radius:10px;background:color-mix(in srgb,var(--g1) 70%,var(--bg));box-shadow:0 0 0 1px var(--line2)}
+.input:focus{box-shadow:0 0 0 1px color-mix(in srgb,var(--brand) 70%,transparent),0 0 0 4px color-mix(in srgb,var(--brand) 18%,transparent)}
+textarea.input{height:auto}
+/* Page enter: a short rise. */
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.page-in{animation:rise .24s cubic-bezier(.2,.8,.2,1)}
+/* Tool page header: tinted icon tile per group (--h set by app.js). */
+.page-ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;margin-bottom:14px;color:hsl(var(--h) 90% 72%);
+  background:linear-gradient(140deg,hsl(var(--h) 85% 60% / .24),hsl(var(--h) 85% 60% / .06));box-shadow:inset 0 0 0 1px hsl(var(--h) 85% 65% / .28),0 8px 24px -8px hsl(var(--h) 85% 55% / .45)}
+.page-ic .i{width:22px;height:22px}
+[data-theme="light"] .page-ic{color:hsl(var(--h) 70% 38%)}
+.page-h{font-size:28px;letter-spacing:-.035em}
+/* Single-column tools sit centred, like a swap card. */
+.page-narrow{max-width:600px;margin:0 auto}
+.page-narrow .tool-narrow{max-width:none}
+.page-narrow .page-sub{max-width:none}
+/* Home hero */
+.hero{position:relative;padding:12px 0 18px}
+.hero h1{font-size:46px;letter-spacing:-.05em;max-width:760px}
+.hero h1 em{font-style:normal;background:var(--brand-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.hero-chips span{height:26px;display:inline-flex;align-items:center;gap:5px;padding:0 10px;border-radius:999px;font-size:12.5px;color:var(--soft);background:color-mix(in srgb,var(--g1) 80%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
+.hero-chips span:first-child{color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 45%,transparent);background:color-mix(in srgb,var(--brand) 14%,transparent)}
+.hero-chips b{font-weight:600}
+.hero p{font-size:17px}
+.hero-cta .btn{height:46px;padding:0 20px;border-radius:12px;font-size:15px}
+/* Tool tiles: coloured icon tile, lift on hover. */
+.tiles{gap:12px}
+.tile{padding:16px;gap:14px;align-items:flex-start;transition:transform .16s cubic-bezier(.2,.8,.2,1),border-color .16s,background .16s,box-shadow .16s}
+.tile-ic{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:hsl(var(--h,268) 90% 72%);background:linear-gradient(140deg,hsl(var(--h,268) 85% 60% / .22),hsl(var(--h,268) 85% 60% / .05));box-shadow:inset 0 0 0 1px hsl(var(--h,268) 85% 65% / .22)}
+.tile-ic .i{width:18px;height:18px;margin:0;color:inherit}
+[data-theme="light"] .tile-ic{color:hsl(var(--h,268) 70% 38%)}
+.tile b{font-size:14.5px;margin-bottom:2px}
+.tile span{font-size:13px;line-height:1.45}
+.tile:hover{transform:translateY(-2px);background:linear-gradient(180deg,hsl(var(--h,268) 80% 60% / .07),transparent 70%),var(--bg);border-color:hsl(var(--h,268) 80% 65% / .35);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 28px -14px hsl(var(--h,268) 85% 55% / .5)}
+.group>summary{min-height:54px}
+.group>summary .tile-ic{width:30px;height:30px;border-radius:9px}
+.group>summary .tile-ic .i{width:16px;height:16px}
+.sec-h{margin:44px 0 14px}
+.sec-h h2{font-size:17px;letter-spacing:-.02em}
+/* Rows: a touch taller, rounded hover. */
+.row{border-radius:10px}
+/* Phone tab bar (hidden on desktop). */
+.tabbar{display:none}
+@media (max-width:760px){
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+    background:color-mix(in srgb,var(--side) 82%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border-top:1px solid var(--line)}
+  .tabbar a,.tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--faint);font:500 11px/1 var(--sans);cursor:pointer}
+  .tabbar .i{width:20px;height:20px}
+  .tabbar .on{color:var(--text)}
+  .tabbar .on .i{color:var(--brand-text)}
+  .view{padding-bottom:110px}
+  .hero h1{font-size:32px}
+  .page-h{font-size:24px}
+  .page-ic{width:40px;height:40px}
+  .tile:hover{transform:none}
+}
+@media (prefers-reduced-motion:reduce){.page-in{animation:none}.tile:hover{transform:none}}
+/* Swap card (Jupiter-style anatomy; CSS only so the money code stays untouched). */
+.tr-box{border-radius:20px;padding:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 24px 60px -30px rgba(153,69,255,.45)}
+.tr-box>.seg{padding:4px;border-radius:12px;height:auto}
+.tr-box>.seg button{height:36px;border-radius:9px;font-weight:600}
+.tr-box [data-body]>.field{margin:0 0 6px;padding:14px 14px 12px;border-radius:16px;background:var(--g1);box-shadow:inset 0 0 0 1px var(--line)}
+.tr-box [data-body]>.field:focus-within{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 55%,transparent)}
+.tr-box #trAmt{height:auto;padding:4px 0;background:none;box-shadow:none;font:600 34px/1.15 var(--sans);letter-spacing:-.03em}
+.tr-box #trAmt:focus{box-shadow:none}
+.tr-box .tr-lh{font-size:12.5px;color:var(--faint)}
+.tr-get{margin:0 0 12px;padding:14px;border:0;border-radius:16px;background:var(--g1);box-shadow:inset 0 0 0 1px var(--line)}
+.tr-out{font:600 28px/1.25 var(--sans)}
+.tr-slip{padding:2px 4px}
+.tr-quote .kv{padding-left:4px;padding-right:4px}
+.btn-wide{height:52px;border-radius:14px;font-size:15.5px}

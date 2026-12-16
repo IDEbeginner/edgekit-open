@@ -155,6 +155,46 @@
     },
   });
 
+  // ---------- why did it fail ----------
+  // A signature: the reason and fix. A wallet: its last 100 transactions, how many failed, why, and what they cost.
+  const failRow = (r) => `<a class="row" href="#/why-fail/${esc(r.signature)}"><div class="row-main"><div class="row-name dt-wrap">${esc(r.title)}</div><div class="row-sub">${r.time ? esc(fmt.ago(r.time)) + " · " : ""}${esc(r.program?.name || (r.program ? fmt.short(r.program.id) : ""))}${r.code ? " · " + esc(r.code) : ""}</div></div><div class="row-r">${r.fee !== "0" ? fmt.sol(r.fee, 6) + " SOL" : ""}</div></a>`;
+  B.tool({
+    id: "why-fail", group: "Data", title: "Why did it fail?", desc: "Why a transaction failed, how to fix it, and what failures cost a wallet", icon: "circle-help", order: 29,
+    async render(root, arg) {
+      const el = page(root, "Why did it fail?", "Paste a failed transaction to see why it failed and how to fix it. Paste a wallet to see its recent failed transactions, the reasons, and the SOL they cost.");
+      const isSig = SIG.test(arg || ""), isW = ADDR.test(arg || "");
+      if (!isSig && !isW) return ask(el, "why-fail", { name: "Transaction signature or wallet", placeholder: "Paste a signature or a wallet address", label: "Check", test: (v) => SIG.test(v) || ADDR.test(v), bad: "Paste a transaction signature (from Solscan or your wallet's activity) or a wallet address." });
+      const again = `<a class="btn btn-ghost btn-sm" href="#/why-fail">Check another</a>`;
+      if (isSig) {
+        const t = await load(root, el, `/api/data/why?sig=${arg}`, () => this.render(root, arg));
+        if (!t || !alive(root)) return;
+        if (t.landed && !t.failed) { el.innerHTML = `<div class="dt-stack"><div class="verdict ok">${icon("check")}<div><h3>This transaction succeeded</h3><p>Nothing failed here. Network fee ${fmt.sol(t.fee, 9)} SOL.</p></div></div><div class="links"><a class="btn btn-ghost btn-sm" href="#/tx-decode/${esc(arg)}">See what it did</a>${again}</div></div>`; return; }
+        el.innerHTML = `<div class="dt-stack">
+          <div class="verdict ${t.landed ? "err" : "warn"}">${icon(t.landed ? "x" : "clock")}<div style="min-width:0"><h3>${esc(t.title)}</h3><p>${esc(t.fix)}</p>
+            ${t.landed ? `<p style="margin-top:6px">${t.time ? esc(new Date(t.time).toLocaleString()) + " · " : ""}Fee paid for the failed try: ${fmt.sol(t.fee, 9)} SOL</p>` : ""}</div></div>
+          ${t.landed ? `<div class="card" style="padding:6px"><div class="card-h dt-cardh"><h3>Details</h3></div><div class="rows dt-rows">
+            ${t.program ? `<div class="row"><div class="row-main"><div class="row-name">Program that stopped it</div><div class="row-sub">${esc(t.program.name || "Unknown program")}</div></div><div class="row-r">${copyBtn(t.program.id)}</div></div>` : ""}
+            ${t.code || t.number != null ? `<div class="row"><div class="row-main"><div class="row-name">Error</div><div class="row-sub dt-wrap">${esc([t.code, t.number != null ? "#" + t.number : null].filter(Boolean).join(" "))}</div></div></div>` : ""}
+            ${t.message ? `<div class="row"><div class="row-main"><div class="row-name">Program's message</div><div class="row-sub dt-wrap">${esc(t.message)}</div></div></div>` : ""}
+            ${t.signer ? `<div class="row"><div class="row-main"><div class="row-name">Signed by</div></div><div class="row-r">${copyBtn(t.signer)}</div></div>` : ""}
+          </div></div>` : ""}
+          <div class="links">${t.landed ? `<a class="btn btn-ghost btn-sm" href="#/tx-decode/${esc(arg)}">Decode it</a>` : ""}<a class="btn btn-ghost btn-sm" href="${esc(B.solscan(arg))}" target="_blank" rel="noopener">${icon("external-link")}Solscan</a>${t.signer ? `<a class="btn btn-ghost btn-sm" href="#/why-fail/${esc(t.signer)}">This wallet's failures</a>` : ""}${again}</div></div>`;
+        return;
+      }
+      const w = await load(root, el, `/api/data/why?wallet=${arg}`, () => this.render(root, arg));
+      if (!w || !alive(root)) return;
+      const pct = w.checked ? Math.round((w.failed / w.checked) * 100) : 0;
+      el.innerHTML = `<div class="dt-stack">
+        <div class="verdict ${w.failed ? "warn" : "ok"}">${icon(w.failed ? "circle-alert" : "check")}<div style="min-width:0"><h3>${w.failed ? `${w.failed} of the last ${w.checked} transactions failed (${pct}%)` : `No failures in the last ${w.checked} transactions`}</h3>
+          ${w.failed ? `<p>Fees paid on failed tries${w.read < w.failed ? ` (the ${w.read} most recent)` : ""}: <b>${fmt.sol(w.feesLamports, 6)} SOL</b></p>` : ""}
+          <p style="margin-top:6px">${copyBtn(w.wallet)} ${copyBtn(`${location.origin}/#/why-fail/${w.wallet}`, "Copy link")}</p></div></div>
+        ${w.reasons.length ? `<div class="card" style="padding:6px"><div class="card-h dt-cardh"><h3>Why they failed</h3></div><div class="rows dt-rows">${w.reasons.map((r) => `<div class="row"><div class="row-main"><div class="row-name dt-wrap">${esc(r.title)}</div><div class="row-sub dt-wrap">${esc(r.fix)}</div></div><div class="row-r">${r.count}×</div></div>`).join("")}</div></div>` : ""}
+        ${w.rows.length ? `<div class="card" style="padding:6px"><div class="card-h dt-cardh"><h3>Failed transactions</h3></div><div class="rows dt-rows dt-list">${w.rows.map(failRow).join("")}</div></div>` : ""}
+        <p class="note">Transactions that never landed aren't on chain and cost nothing, so they aren't counted.</p>
+        <div class="links">${again}</div></div>`;
+    },
+  });
+
   // ---------- transaction decoder ----------
   B.tool({
     id: "tx-decode", group: "Data", title: "Transaction decoder", desc: "What a transaction did, in plain words", icon: "file-search", order: 30,
@@ -170,6 +210,7 @@
         <div class="verdict ${t.ok ? "ok" : "err"}">${icon(t.ok ? "check" : "x")}<div style="min-width:0"><h3>${t.ok ? "Succeeded" : "Failed"}</h3>
           <p>${t.time ? `${esc(new Date(t.time).toLocaleString())} · ` : ""}Network fee ${fmt.sol(t.fee, 9)} SOL</p>
           ${t.signer ? `<p>Signed by ${copyBtn(t.signer)}</p>` : ""}
+          ${t.why?.title ? `<p style="margin-top:6px"><b>${esc(t.why.title)}.</b> ${esc(t.why.fix)} <a href="#/why-fail/${esc(t.signature)}">More</a></p>` : ""}
           ${t.err ? `<p class="mono" style="word-break:break-all;margin-top:6px">${esc(t.err)}</p>` : ""}</div></div>
         ${sol ? list("SOL changes", sol, `<p class="note dt-foot">Includes the network fee paid by the signer.</p>`) : ""}
         ${tok ? list("Token changes", tok) : ""}

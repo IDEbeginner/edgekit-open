@@ -155,7 +155,7 @@
     ["write-desc", "description", "Coin description", "A short launchpad description", "file-text", 0, "Write description", "Your description appears here."],
     ["write-roadmap", "roadmap", "Roadmap", "3 phases a small team can ship", "list-checks", 0, "Write roadmap", "Your roadmap appears here."],
     ["write-names", "names", "Name and ticker ideas", "12 names with tickers", "lightbulb", 0, "Suggest names", "Your name ideas appear here."],
-    ["write-lore", "lore", "Lore", "An origin story for your character", "sparkles", 0, "Write lore", "Your lore appears here."],
+    ["write-lore", "lore", "Write lore", "Write an origin story for your own coin's character", "sparkles", 0, "Write lore", "Your lore appears here."],
     ["write-faq", "faq", "FAQ", "Questions a new holder asks", "info", 0, "Write FAQ", "Your FAQ appears here."],
     ["write-announce", "announce", "Launch announcement", "An X post and a Telegram version", "radio", 0, "Write announcement", "Your announcement appears here."],
     ["write-website", "website", "Website copy", "Headline, features, closing line", "layout-template", 0, "Write website copy", "Your website copy appears here."],

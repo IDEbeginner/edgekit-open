@@ -6,7 +6,7 @@ import { publicSchema } from "./agent/schema.js";
 
 export const ASK_MODEL = "@cf/zai-org/glm-5.3";
 // Read tools only. Order = what people ask most.
-export const ASK_TOOLS = ["get_trending", "get_new_coins", "search_coins", "get_coin", "token_check", "get_holders", "get_dev_history", "check_can_sell", "get_prices", "get_sol_price", "swap_quote", "get_price_history", "get_github_fees"];
+export const ASK_TOOLS = ["get_trending", "get_new_coins", "search_coins", "get_coin", "token_check", "get_holders", "get_dev_history", "check_can_sell", "get_prices", "get_sol_price", "swap_quote", "get_price_history", "get_github_fees", "why_did_it_fail", "get_coin_lore"];
 const MAX_TURNS = 12, MAX_CHARS = 1500, MAX_ROUNDS = 4, MAX_RESULT = 6000;
 
 const system = () => `You are edgekit's assistant on edgekit.app, a free site with every Solana tool in one place. Today is ${new Date().toISOString().slice(0, 10)}.

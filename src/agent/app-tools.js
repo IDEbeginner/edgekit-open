@@ -133,6 +133,12 @@ export default [
   "desc": "Buyers vs sellers on a coin's recent trades"
  },
  {
+  "id": "why-fail",
+  "group": "Data",
+  "title": "Why did it fail?",
+  "desc": "Why a transaction failed, how to fix it, and what failures cost a wallet"
+ },
+ {
   "id": "conv-bytes",
   "group": "Dev",
   "title": "Base58 / hex / base64",
@@ -403,6 +409,12 @@ export default [
   "desc": "Check a website before you connect a wallet"
  },
  {
+  "id": "lore",
+  "group": "Token",
+  "title": "Lore check",
+  "desc": "The real story behind a coin, from its tweet, site and description"
+ },
+ {
   "id": "reclaim",
   "group": "Token",
   "title": "Reclaim rent",
@@ -541,12 +553,6 @@ export default [
   "desc": "An X post and a Telegram version"
  },
  {
-  "id": "write-lore",
-  "group": "Write",
-  "title": "Lore",
-  "desc": "An origin story for your character"
- },
- {
   "id": "write-names",
   "group": "Write",
   "title": "Name and ticker ideas",
@@ -575,6 +581,12 @@ export default [
   "group": "Write",
   "title": "Website copy",
   "desc": "Headline, features, closing line"
+ },
+ {
+  "id": "write-lore",
+  "group": "Write",
+  "title": "Write lore",
+  "desc": "Write an origin story for your own coin's character"
  },
  {
   "id": "write-bio",

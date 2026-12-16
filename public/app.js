@@ -137,6 +137,9 @@
   const byGroup = (g) => visible().filter((t) => t.group === g).sort((a, b) => a.order - b.order);
 
   // Groups after Tools (Trade, Launch, Token...) sit inside it as icon rows that open their own list.
+  // One hue per group: tool tiles, page headers and the menu use it as a quiet tint.
+  const HUE = { Discover: 268, Trade: 152, Launch: 284, Token: 38, Wallets: 212, Privacy: 326, Data: 190, Create: 300, Write: 24, Images: 350, Calculators: 56, Dev: 232 };
+  const hue = (g) => HUE[g] ?? 268;
   const SUBS = { Trade: "repeat", Launch: "rocket", Token: "coins", Wallets: "wallet", Privacy: "eye-off", Data: "database", Create: "wand-sparkles", Write: "pen-line", Images: "image", Calculators: "calculator", Dev: "code" };
   function renderNav() {
     const r = route().id;
@@ -175,7 +178,18 @@
     view.append(root);
     root.dataset.token = ++renderToken;
     try { t.render(root, arg); } catch (e) { console.error(e); root.innerHTML = `<div class="notice">${icon("circle-alert")}This tool hit an error. Reload and try again.</div>`; }
+    decorate(root, t, id);
+    document.querySelectorAll("#tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.t === id));
     document.querySelector(".main").scrollTop = 0;
+  }
+  // Tool pages: a tinted icon tile on the header, and single-column tools centred in the page (like a swap card).
+  function decorate(root, t, id) {
+    root.classList.add("page-in");
+    if (id === "home") return;
+    root.style.setProperty("--h", hue(t.group));
+    const h = root.querySelector(".page-h");
+    if (h && t.icon && !h.previousElementSibling?.classList.contains("page-ic")) h.insertAdjacentHTML("beforebegin", `<div class="page-ic">${icon(t.icon)}</div>`);
+    if (root.querySelector(".tool-narrow") && !root.querySelector(".tool-narrow .tool-narrow")) root.classList.add("page-narrow");
   }
   // A tool's async work checks this before writing, so a stale load never paints over a newer page.
   const alive = (root) => root.isConnected && root.dataset.token == renderToken;
@@ -276,11 +290,12 @@
       const start = START.map((id) => tools.get(id)).filter((t) => t && !t.hidden);
       const seen = new Set([...pinned, ...start].map((t) => t.id));
       const recent = store.get("recent", []).map((id) => tools.get(id)).filter((t) => t && !t.hidden && !seen.has(t.id)).slice(0, 4);
-      const tile = (t) => `<a class="tile" href="#/${t.id}">${icon(t.icon)}<div><b>${esc(t.title)}</b><span>${esc(t.desc || "")}</span></div></a>`;
+      const tile = (t) => `<a class="tile" href="#/${t.id}" style="--h:${hue(t.group)}"><span class="tile-ic">${icon(t.icon)}</span><div><b>${esc(t.title)}</b><span>${esc(t.desc || "")}</span></div></a>`;
+      const nTools = visible().filter((x) => x.group).length;
       // Same order as the menu; each group folds so the page stays short on a phone.
       const groups = ["Discover", ...Object.keys(SUBS)].filter((g) => byGroup(g).length);
       root.innerHTML = `
-        <section class="hero"><h1>Every Solana tool in one place</h1>
+        <section class="hero"><div class="hero-chips"><span><b class="num">${nTools}</b> tools</span><span>Free to use</span><span>Non-custodial</span><span>Open source</span><span>Agent-ready MCP</span></div><h1>Every <em>Solana tool</em> in one place</h1>
           <p>Swap, check a coin before you buy, launch a coin, clean up your wallet, or let your AI agent do it. You sign every transaction; edgekit never holds your coins.</p>
           <div class="hero-cta"><button class="btn" id="heroSearch">${icon("search")}Find a tool or coin <kbd>Ctrl K</kbd></button><a class="btn btn-ghost" href="#/ask">${icon("message-square")}Ask edgekit</a></div></section>
         ${pinned.length ? `<div class="sec-h"><h2>Pinned</h2></div><div class="tiles">${pinned.map(tile).join("")}</div>` : ""}
@@ -289,7 +304,7 @@
         <div class="sec-h"><h2>Trending memecoins</h2><a href="#/trending">See all</a></div>
         <div id="homeFeed"></div>
         <div class="sec-h"><h2>All tools</h2><span class="muted num">${visible().filter((t) => t.group).length}</span></div>
-        <div class="groups">${groups.map((g) => `<details class="group"><summary>${icon(SUBS[g] || "trending-up")}<span>${esc(label(g))}</span><span class="num">${byGroup(g).length}${icon("chevron-down")}</span></summary><div class="tiles">${byGroup(g).map(tile).join("")}</div></details>`).join("")}</div>`;
+        <div class="groups">${groups.map((g) => `<details class="group" style="--h:${hue(g)}"><summary><span class="tile-ic">${icon(SUBS[g] || "trending-up")}</span><span>${esc(label(g))}</span><span class="num">${byGroup(g).length}${icon("chevron-down")}</span></summary><div class="tiles">${byGroup(g).map(tile).join("")}</div></details>`).join("")}</div>`;
       $("#heroSearch", root).onclick = openPalette;
       B.trendTable($("#homeFeed", root), root, { limit: 10 });
     },
@@ -298,6 +313,9 @@
   // ---------- shell wiring ----------
   $("#menuBtn").innerHTML = icon("menu"); $("#sideClose").innerHTML = icon("x"); $("#searchTop").innerHTML = icon("search");
   $("#menuBtn").onclick = () => document.getElementById("app").classList.add("menu");
+  // Phone tab bar: the same jobs as the header, under the thumb.
+  $("#tabSearch").onclick = () => openPalette();
+  $("#tabMenu").onclick = () => document.getElementById("app").classList.add("menu");
   $("#sideClose").onclick = $("#scrim").onclick = () => document.getElementById("app").classList.remove("menu");
   function paintTheme() { const light = document.documentElement.dataset.theme === "light"; $("#themeBtn").innerHTML = icon(light ? "moon" : "sun") + `<span>${light ? "Dark mode" : "Light mode"}</span>`; }
   $("#themeBtn").onclick = () => { const light = document.documentElement.dataset.theme !== "light"; if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme; store.set("theme", light ? "light" : "dark"); paintTheme(); };

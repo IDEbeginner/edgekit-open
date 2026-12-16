@@ -25,6 +25,7 @@ import { privacy } from "./privacy.js";
 import { rings } from "./rings.js";
 import { agent, AGENT_PATH } from "./agent/index.js";
 import { ask } from "./ask.js";
+import { loreRoute } from "./lore.js";
 import { suggest } from "./contribute.js";
 
 const edge = (s) => ({ "cache-control": `public, max-age=${s}` });
@@ -47,6 +48,7 @@ async function api(req, env, ctx, url) {
   }
   let m;
   if (path === "/api/suggest" && method === "POST") return suggest(req, env);
+  if (path === "/api/lore") return loreRoute(req, env, url, { limited, json });
   if (path === "/api/ask" && method === "POST") return ask(req, env, ctx, url, (r) => handle(r, env, ctx));
   if (path === "/api/newcoins" && method === "GET") return cached(req, ctx, 30, () => F.newCoins(env, url.searchParams.get("w") || "1h"));
   if (path === "/api/trending" && method === "GET") return cached(req, ctx, 15, () => F.trending(env, url.searchParams.get("w") || "1h"));

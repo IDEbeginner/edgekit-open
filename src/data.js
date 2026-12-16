@@ -6,6 +6,7 @@ import { bondingCurvePda, canonicalPumpPoolPda, PUMP_PROGRAM_ID, PUMP_AMM_PROGRA
 import { HttpError, addr } from "./http.js";
 import { rpcCall } from "./rpc.js";
 import * as F from "./feeds.js";
+import { diagnose, summarize } from "./whyfail.js";
 
 export const MAX_ACCOUNTS = 20_000;
 export const LABELLED = 1000;
@@ -24,6 +25,14 @@ export const PROGRAMS = {
   [PUMP_AMM_PROGRAM_ID.toBase58()]: "PumpSwap",
   [PUMP_FEE_PROGRAM_ID.toBase58()]: "pump.fun fees",
   JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4: "Jupiter",
+  // Pools and launchpads (IDs from the Raydium and Meteora SDKs; LBUZ seen in mainnet DLMM logs).
+  "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium AMM",
+  CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK: "Raydium CLMM",
+  CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C: "Raydium CPMM",
+  LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj: "Raydium LaunchLab",
+  LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo: "Meteora DLMM",
+  cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG: "Meteora DAMM v2",
+  dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN: "Meteora DBC",
 };
 // Priority fee targets the UI offers (?for=). "all" asks without accounts.
 const FEE_FOR = { all: null, pump: PUMP_PROGRAM_ID.toBase58(), pumpswap: PUMP_AMM_PROGRAM_ID.toBase58(), jupiter: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" };
@@ -122,6 +131,7 @@ export function decodeTx(tx, signature) {
     slot: tx.slot ?? null, time: tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null,
     fee: String(meta.fee ?? 0), signer: (keys.find((k) => k.signer) || keys[0])?.pubkey || null,
     sol, tokens, programs: [...seen].map(([id, name]) => ({ id, name })),
+    why: meta.err == null ? null : diagnose(tx, PROGRAMS),
   };
 }
 
@@ -134,6 +144,27 @@ async function decode(env, sig) {
     const meta = mints.length ? await F.tokens(env, mints.join(",")).catch(() => []) : [];
     for (const t of d.tokens) { const c = meta.find((m) => m.mint === t.mint); t.symbol = c?.symbol || null; t.name = c?.name || null; }
     return d;
+  });
+}
+
+// ---------- why did it fail ----------
+// One signature: the reason and fix. Not on chain at all means it never landed (it costs nothing; usually it expired).
+async function whySig(env, sig) {
+  return cached(`why/${sig}`, 300, async () => {
+    const tx = await rpcCall(env, "getTransaction", [sig, { encoding: "json", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]);
+    if (!tx) return { signature: sig, landed: false, title: "This transaction never landed", fix: "It isn't on chain, so it cost nothing. Usually it expired before a validator took it: the network was busy or the priority fee was low. Send it again with a higher priority fee." };
+    const keys = (tx.transaction?.message?.accountKeys || []);
+    return { signature: sig, landed: true, time: tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null, fee: String(tx.meta?.fee ?? 0), signer: keys[0] || null, ...diagnose(tx, PROGRAMS) };
+  });
+}
+// A wallet's last 100 transactions: how many failed, why, and what the failures cost in fees (up to 25 read).
+async function whyWallet(env, wallet) {
+  return cached(`whyw/${wallet}`, 60, async () => {
+    const sigs = (await rpcCall(env, "getSignaturesForAddress", [wallet, { limit: 100, commitment: "confirmed" }])) || [];
+    const failed = sigs.filter((x) => x.err != null).slice(0, 25), txs = [];
+    for (let i = 0; i < failed.length; i += 5) txs.push(...(await Promise.all(failed.slice(i, i + 5).map((x) =>
+      rpcCall(env, "getTransaction", [x.signature, { encoding: "json", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]).then((tx) => tx && { signature: x.signature, tx }).catch(() => null)))));
+    return summarize(wallet, sigs, txs, PROGRAMS);
   });
 }
 
@@ -206,6 +237,12 @@ export async function data(req, env, url, { limited, json }) {
       if (!SIG.test(sig)) throw new HttpError(400, "That isn't a valid transaction signature.");
       await limited(env, req, "data-tx");
       return json(await decode(env, sig));
+    }
+    case "/api/data/why": {
+      await limited(env, req, "data-tx");
+      const sig = String(sp.get("sig") || "").trim();
+      if (sig) { if (!SIG.test(sig)) throw new HttpError(400, "That isn't a valid transaction signature."); return json(await whySig(env, sig)); }
+      return json(await whyWallet(env, addr(String(sp.get("wallet") || "").trim(), "wallet")));
     }
     case "/api/data/fees": {
       await limited(env, req, "data-fees");
