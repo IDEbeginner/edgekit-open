@@ -409,6 +409,12 @@ export default [
   "desc": "Check a website before you connect a wallet"
  },
  {
+  "id": "larp",
+  "group": "Token",
+  "title": "LARP check",
+  "desc": "Is a tech coin's tech real? Promises vs proof"
+ },
+ {
   "id": "lore",
   "group": "Token",
   "title": "Lore check",

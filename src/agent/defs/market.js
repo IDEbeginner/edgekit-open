@@ -118,6 +118,12 @@ export default [
     route: { method: "GET", path: "/api/data/tx" },
   },
   {
+    name: "check_larp", title: "LARP check", group: "Token", kind: "read",
+    description: "Is a Solana tech coin's tech real? From the mint (CA): reads what the dev promised (coin description, the tweet it links to, its website and READMEs), audits its GitHub repos (age vs launch, commit history, authors, code files, tests, forks), on-chain programs named in its site/code (deployed, upgrade authority, recent use) and its site (code signs, domain age), then matches each promise to the evidence. Returns verdict (REAL, LIKELY REAL, PARTLY REAL, LIKELY LARP, LARP, NO TECH CLAIMED, CAN'T TELL), oneLine, claims [{claim, source, status: proven|partly|not found|contradicted, evidence}], good, concerns, repos, programs, site. Takes 5-60 s. 'not found' means not visible, not proven fake. Not a safety check: pair it with get_coin.",
+    input: obj({ mint: mint("The coin's mint address (CA)") }, ["mint"]),
+    route: { method: "GET", path: "/api/larp" },
+  },
+  {
     name: "get_coin_lore", title: "Lore check", group: "Data", kind: "read",
     description: "The real story behind a Solana coin from its mint (CA): where the idea comes from and what its community says, retold only from the coin's own description, the tweet its X link points to (text, author, date) and its website text. Returns oneLine, story, origin (tweet, website, description or unknown), missing (what couldn't be found), the tweet, description, links, name, symbol, launched and mcap. Not a safety check: pair it with get_coin (authorities, holders, dev balance).",
     input: obj({ mint: mint("The coin's mint address (CA)") }, ["mint"]),

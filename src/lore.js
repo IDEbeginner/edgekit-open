@@ -14,7 +14,7 @@ const decode = (s) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&g
 export const stripTags = (h) => decode(String(h || "").replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[ \t\r\f\v]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
 
 // The tweet a coin's X link points to (text, author, date), via X's public oEmbed. Null if it's not a tweet link.
-async function tweet(url) {
+export async function tweet(url) {
   const m = TWEET.exec(url || "");
   if (!m) return null;
   try {
