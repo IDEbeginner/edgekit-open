@@ -85,6 +85,12 @@ export default [
   "desc": "Build a coin or project site from one prompt and put it live"
  },
  {
+  "id": "snapshot-diff",
+  "group": "Data",
+  "title": "Compare snapshots",
+  "desc": "Who joined, left, added or sold since an older snapshot"
+ },
+ {
   "id": "dev-coins",
   "group": "Data",
   "title": "Dev history",
