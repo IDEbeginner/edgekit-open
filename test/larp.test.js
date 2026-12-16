@@ -75,3 +75,13 @@ import { atomDates } from "../src/larp.js";
 test("atomDates: commit dates from GitHub's feed, feed header skipped, oldest first", () => {
   assert.deepEqual(atomDates("<feed><updated>2026-12-16T00:00:00Z</updated><entry><updated>2026-12-12T00:00:00Z</updated></entry><entry><updated>2026-12-10T00:00:00Z</updated></entry></feed>"), ["2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z"]);
 });
+
+test("larp: bundle repos kept only when named after the site or coin; in-browser AI and storage signs", async () => {
+  const { ownRepos, codeSigns, proofScore } = await import("../src/larp.js");
+  const links = [{ owner: "ggml-org", repo: "llama.cpp" }, { owner: "NubsCarson", repo: "weights.sol" }, { owner: "ngxson", repo: "wllama" }];
+  assert.deepEqual(ownRepos(links, ["weights", "WEIGHTS", "weights.sol"]).map((g) => g.repo), ["weights.sol"]);
+  const s = codeSigns("wllama gguf https://gateway.solanainternet.com/media/x");
+  assert.ok(s.includes("in-browser AI (WebGPU/WASM)") && s.includes("on-chain file storage"));
+  const p = proofScore({ repos: [], progs: [], users: [], probes: [], own: { label: "UNCONFIRMED" }, onChain: { found: 27, checked: 8, confirmed: 8 } });
+  assert.ok(p.parts.some((x) => x.n === 15 && /stored on Solana/.test(x.text)));
+});

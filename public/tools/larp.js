@@ -101,6 +101,7 @@
       <div class="card" style="margin-top:12px"><span class="label">What we audited</span><div class="lp-ev">
         ${repos ? `<div><span class="muted" style="font-size:12.5px">${icon("github")} GitHub</span>${repos}</div>` : `<div class="muted">${icon("github")} No GitHub repo linked.</div>`}
         ${progs ? `<div><span class="muted" style="font-size:12.5px">${icon("cpu")} On-chain programs</span>${progs}</div>` : `<div class="muted">${icon("cpu")} No on-chain program found in its site, code or posts.</div>`}
+        ${r.onChain ? `<div>${icon("database")} Data on Solana: its site reads <b>${r.onChain.found}</b> transaction${r.onChain.found === 1 ? "" : "s"} of stored data; <b>${r.onChain.confirmed} of ${r.onChain.checked}</b> checked are confirmed on chain.</div>` : ""}
         ${site ? `<div><span class="muted" style="font-size:12.5px">${icon("globe")} Website</span>${site}</div>` : `<div class="muted">${icon("globe")} No website.</div>`}
         ${probes ? `<div><span class="muted" style="font-size:12.5px">${icon("activity")} Live API test: we called the endpoints its site uses</span>${probes}</div>` : r.site?.ok ? `<div class="muted">${icon("activity")} No API endpoints found in the site's code to test.</div>` : ""}
         ${r.tweet?.text ? `<div><span class="muted" style="font-size:12.5px">${icon("twitter")} The tweet it links to</span><div style="font-size:14px;line-height:1.55;margin-top:4px;overflow-wrap:anywhere">${esc(r.tweet.text)}</div></div>` : ""}

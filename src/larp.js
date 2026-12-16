@@ -45,6 +45,12 @@ export function githubLinks(text) {
 
 // The site: home page text, a few same-site pages (docs, app, whitepaper), and what its code shows (wallet code,
 // Solana calls, API hosts, candidate program ids).
+const SIG88 = /\b[1-9A-HJ-NP-Za-km-z]{86,88}\b/g; // transaction signatures in a site's code: data it reads from Solana
+// Repos linked only inside a bundle (libraries mostly): keep the ones named after the site or the coin.
+export function ownRepos(links, words) {
+  const w = words.map((x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "")).filter((x) => x.length >= 3);
+  return links.filter((g) => { const r = (g.repo + g.owner).toLowerCase().replace(/[^a-z0-9]/g, ""); return w.some((x) => r.includes(x)); });
+}
 const TECHY = /\b(docs?|documentation|app|launch|dashboard|whitepaper|litepaper|how|tech|api|developers?|sdk)\b/i;
 export function codeSigns(code) {
   const s = [];
@@ -52,6 +58,8 @@ export function codeSigns(code) {
   if (/@solana\/web3|@solana\/kit|sendTransaction|getAccountInfo|Connection\(/.test(code)) s.push("Solana calls");
   if (/anchor|IdlTypes|coder\.instruction|programId/i.test(code)) s.push("program client code (Anchor/IDL)");
   if (/openai|anthropic|gemini|groq|openrouter|llama/i.test(code)) s.push("AI model calls");
+  if (/wllama|onnxruntime|webgpu|transformers\.js|\.gguf\b/i.test(code)) s.push("in-browser AI (WebGPU/WASM)");
+  if (/solanainternet|iqlabs|shdw-drive|shadow-drive|inscri/i.test(code)) s.push("on-chain file storage");
   if (/helius|quicknode|alchemy|triton|rpcpool/i.test(code)) s.push("paid RPC provider");
   if (/jup\.ag|jupiter/i.test(code)) s.push("Jupiter");
   if (/WebSocket|socket\.io|supabase|firebase/i.test(code)) s.push("live backend (websocket/supabase/firebase)");
@@ -75,7 +83,8 @@ async function readSite(u) {
   return {
     url: base, status: home.status, ok: true, title: clip(stripTags((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(home.text) || [])[1] || ""), 120),
     text: clip(stripTags((/<body[^>]*>([\s\S]*)/i.exec(home.text) || [])[1] || home.text), 2500), pages,
-    signs: codeSigns(code), apiHosts, isSpa: /id=["'](root|app|__next)["']/.test(home.text) && stripTags(home.text).length < 400,
+    signs: codeSigns(code), apiHosts, isSpa: /id=["'](root|app|__next)["']/.test(home.text) && stripTags(home.text).length < 400 && codes.join("").length < 30_000,
+    codeGithub: githubLinks(codes.join(" ")).filter((g) => g.repo).slice(0, 30), sigs: [...new Set(codes.join(" ").match(SIG88) || [])].slice(0, 200),
     raw: [home.text, ...pages.map((p) => p.text), ...codes].join("\n"), github: githubLinks(home.text + pages.map((p) => p.text).join(" ")),
   };
 }
@@ -190,7 +199,7 @@ async function programs(env, ids) {
 }
 
 const SYSTEM = `You audit Solana "tech coins" for LARP: tech that is claimed but not real. You get what the dev promised (coin description, the tweet the coin links to, the website, READMEs) and the evidence collected by our tools (GitHub repos with commit history and file trees, on-chain programs with deploy and usage data, the site's code signs and API hosts, a live probe of the site's own API endpoints (status, JSON keys, newest timestamp, a sample), the first commit's size, whether the coin is tied to the project, the domain's age). Sometimes there is no coin, only a project link: then judge the project's tech.
-Steps: 1) List the concrete tech promises (max 8): what it says it does or runs. Skip vibes and marketing. 2) For each, decide from the EVIDENCE only: "proven" (evidence shows it exists and works: a deployed and used program, real code implementing it, an API that answered with live data), "partly" (some of it is there, or it is only a demo/testnet/stub), "not found" (no evidence either way), "contradicted" (evidence goes against it: repo made after launch with a few template commits, a fork passed off as their own, the site has no app code, program not deployed). 3) Verdict, one of: "REAL" (core promise proven), "LIKELY REAL", "PARTLY REAL", "LIKELY LARP" (core promise unproven and warning signs), "LARP" (core promise contradicted or plainly absent), "NO TECH CLAIMED" (a meme/culture coin with no tech promises), "CAN'T TELL" (not enough to judge, e.g. no links at all).
+Steps: 1) List the concrete tech promises (max 8): what it says it does or runs. Skip vibes and marketing. 2) For each, decide from the EVIDENCE only: "proven" (evidence shows it exists and works: a deployed and used program, real code implementing it, an API that answered with live data), "partly" (some of it is there, or it is only a demo/testnet/stub), "not found" (no evidence either way), "contradicted" (evidence goes against it: repo made after launch with a few template commits, a fork passed off as their own, the site has no app code, program not deployed). Data written to Solana in transactions (evidence.onChainData: signatures in the site's code confirmed on chain) proves "on-chain" storage claims even with no program of their own; an app that runs in the browser (code signs) is not an empty shell. 3) Verdict, one of: "REAL" (core promise proven), "LIKELY REAL", "PARTLY REAL", "LIKELY LARP" (core promise unproven and warning signs), "LARP" (core promise contradicted or plainly absent), "NO TECH CLAIMED" (a meme/culture coin with no tech promises), "CAN'T TELL" (not enough to judge, e.g. no links at all).
 Rules: Use only the facts given. Never invent evidence. "Not found" is not proof of fake: say what you could not see. A repo created after the coin launched, all commits within an hour, one author, a fork, no code files, or a README that promises more than the code has are warning signs; say which ones apply. Don't give financial advice or predict price. Don't call anyone a scammer; describe what the evidence shows.
 Reply with JSON only, no markdown fences: {"verdict": "...", "oneLine": "under 22 words, the main finding", "claims": [{"claim": "short", "source": "tweet|site|description|readme|x", "status": "proven|partly|not found|contradicted", "evidence": "one sentence citing the evidence"}], "good": ["short real-tech signals"], "concerns": ["short warning signs"]}`;
 
@@ -311,7 +320,7 @@ export function fairness(coin, devCoins) {
 }
 
 // A score anyone can recompute: every point comes from a fact on the page.
-export function proofScore({ repos, origin, progs, users, site, probes, own }) {
+export function proofScore({ repos, origin, progs, users, site, probes, own, onChain }) {
   const parts = [];
   const add = (n, text) => parts.push({ n, text });
   const r = repos.find((x) => x.name && !x.error);
@@ -328,6 +337,7 @@ export function proofScore({ repos, origin, progs, users, site, probes, own }) {
   if (own_.length) add(15, "Has its own deployed on-chain program");
   if (own_.some((p) => p.frozen)) add(5, "Program is frozen: no one can change it");
   if (users.some((u) => u?.wallets >= 3)) add(10, "Program used by several different wallets");
+  if (onChain?.confirmed) add(15, `Site reads ${onChain.found} pieces of data stored on Solana (${onChain.confirmed} checked on chain)`);
   if (site?.ok) add(5, "Website loads");
   if ((site?.signs || []).some((x) => /wallet|Solana|program/.test(x))) add(5, "Site code has wallet or Solana code");
   const live = probes.filter((p) => p.status === 200 && p.json);
@@ -337,6 +347,13 @@ export function proofScore({ repos, origin, progs, users, site, probes, own }) {
   if (own.label === "LIKELY UNOFFICIAL") add(-15, "Coin looks unofficial");
   const total = Math.max(0, Math.min(100, parts.reduce((a, p) => a + p.n, 0)));
   return { score: total, label: total >= 70 ? "Strong proof" : total >= 45 ? "Good proof" : total >= 20 ? "Some proof" : "Little proof", parts };
+}
+
+// Signatures found in a site's code, checked on chain: up to 8, newest history included.
+async function onChainData(env, sigs) {
+  if (!sigs.length) return null;
+  const v = (await rpcCall(env, "getSignatureStatuses", [sigs.slice(0, 8), { searchTransactionHistory: true }]).catch(() => null))?.value || [];
+  return { found: sigs.length, checked: Math.min(8, sigs.length), confirmed: v.filter((x) => x && !x.err).length };
 }
 
 async function devLaunches(mint, dev) {
@@ -365,7 +382,7 @@ export function readInput(q) {
 export async function larp(env, qIn) {
   const input = readInput(qIn);
   const mint = input.mint || null;
-  const c = globalThis.caches?.default, key = new Request(`https://larp.edgekit.cache/v7/${encodeURIComponent(mint || input.link)}`);
+  const c = globalThis.caches?.default, key = new Request(`https://larp.edgekit.cache/v8/${encodeURIComponent(mint || input.link)}`);
   const hit = c && (await c.match(key).catch(() => null));
   if (hit) return hit.json();
 
@@ -387,23 +404,25 @@ export async function larp(env, qIn) {
     devLaunches(mint, coin.dev),
   ]);
   // Repos: from the description, tweet, site (and its pages), then the owner's top repos if only a profile is linked.
-  let gl = githubLinks([coin.description, coin.website, coin.twitter, t?.text, extra].join(" ")).concat(site?.github || []);
+  const hostWord = site?.url ? new URL(site.url).host.replace(/^www\./, "").split(".")[0] : "";
+  let gl = githubLinks([coin.description, coin.website, coin.twitter, t?.text, extra].join(" ")).concat(site?.github || [], ownRepos(site?.codeGithub || [], [hostWord, coin.symbol, coin.name]));
   gl = [...new Map(gl.map((g) => [`${g.owner}/${g.repo || ""}`.toLowerCase(), g])).values()];
   const repoList = gl.filter((g) => g.repo).slice(0, 3);
   if (!repoList.length) for (const g of gl.filter((x) => !x.repo).slice(0, 1)) for (const r of await ownerRepos(env, g.owner)) repoList.push({ owner: g.owner, repo: r });
   const repos = await Promise.all(repoList.slice(0, 3).map((g) => repoFacts(env, g.owner, g.repo, coin.created)));
   // Program ids: base58 strings in the site, its code, READMEs and the tweet.
   const ids = [site?.raw, ...repos.map((r) => r.readme), t?.text, coin.description].join(" ").match(B58) || [];
-  const [progs, probes, origin] = await Promise.all([
+  const [progs, probes, origin, onChain] = await Promise.all([
     programs(env, ids.filter((x) => x !== mint && x.length >= 43)).catch(() => []),
     site?.ok ? probe(site.url, apiPaths(site.raw)) : [],
     firstCommit(env, repos.find((r) => r.name && !r.error)),
+    onChainData(env, site?.sigs || []),
   ]);
   const users = await Promise.all(progs.filter((p) => !p.name).slice(0, 2).map(async (p) => ({ id: p.id, ...(await programUsers(env, p, coin.dev)) })));
   for (const u of users) Object.assign(progs.find((p) => p.id === u.id) || {}, { users: u });
   const own = ownership({ mint, coin, site, repos, progs, tweet: t });
   const fair = mint ? fairness(coin, devCoins) : null;
-  const score = proofScore({ repos, origin, progs, users, site, probes, own });
+  const score = proofScore({ repos, origin, progs, users, site, probes, own, onChain });
 
   const facts = {
     coin: mint ? { name: coin.name, ticker: coin.symbol, launched: coin.created, description: coin.description || null } : { checking: "a project link, no coin", link: input.link },
@@ -413,6 +432,7 @@ export async function larp(env, qIn) {
       github: repos.map(({ readme, sample, firstSha, ...r }) => ({ ...r, sampleFiles: sample })),
       firstCommit: origin,
       programs: progs,
+      onChainData: onChain || "no transaction signatures in the site's code",
       siteCode: site ? { reachable: !!site.ok, status: site.status, codeSigns: site.signs || [], apiHosts: site.apiHosts || [], emptyShell: !!site.isSpa } : "no website",
       liveApiProbe: probes.map(({ sample, ...p }) => ({ ...p, sample })),
       domain: dom ? { ageDays: dom.registration?.ageDays ?? null, verdict: dom.verdict, flags: (dom.flags || []).slice(0, 5).map((f) => f.text) } : null,
@@ -423,7 +443,7 @@ export async function larp(env, qIn) {
   const out = {
     mint, link: input.link || null, name: coin.name || null, symbol: coin.symbol || null, icon: coin.icon || null, launched: coin.created || null, mcap: coin.mcap ?? null,
     links, tweet: t, site: site ? { url: site.url, ok: !!site.ok, status: site.status, title: site.title || null, signs: site.signs || [], apiHosts: site.apiHosts || [], pages: (site.pages || []).map((p) => p.url) } : null,
-    domain: facts.evidence.domain, repos: repos.map(({ readme, firstSha, ...r }) => r), origin, programs: progs, probes: probes.map(({ sample, ...p }) => p),
+    domain: facts.evidence.domain, onChain, repos: repos.map(({ readme, firstSha, ...r }) => r), origin, programs: progs, probes: probes.map(({ sample, ...p }) => p),
     ownership: own, fairness: fair, proof: score,
     githubLimited: repos.some((r) => r.limited),
     ...(audit || { verdict: null, oneLine: "", claims: [], good: [], concerns: [] }),
