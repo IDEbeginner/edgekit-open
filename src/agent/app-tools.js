@@ -103,6 +103,12 @@ export default [
   "desc": "What to tip to land a transaction now"
  },
  {
+  "id": "holder-overlap",
+  "group": "Data",
+  "title": "Shared holders",
+  "desc": "Which wallets hold two coins, and how much of each"
+ },
+ {
   "id": "snapshot-drop",
   "group": "Data",
   "title": "Snapshot airdrop",
