@@ -55,6 +55,12 @@ export default [
   "desc": "Percent splits to token amounts"
  },
  {
+  "id": "exit-plan",
+  "group": "Calculators",
+  "title": "Take-profit planner",
+  "desc": "Get your cost back, then see what each sell locks in"
+ },
+ {
   "id": "banner-maker",
   "group": "Create",
   "title": "Banner maker",
