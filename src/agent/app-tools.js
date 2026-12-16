@@ -147,8 +147,8 @@ export default [
  {
   "id": "contribute",
   "group": "Dev",
-  "title": "Contribute",
-  "desc": "Suggest a tool or a fix, or build one and send a pull request"
+  "title": "Bounties",
+  "desc": "Earn SOL: 0.25 per approved idea, 1 per merged tool"
  },
  {
   "id": "conv-json",

@@ -28,4 +28,8 @@ Every tool is one file in `public/tools/`. It registers itself with `B.tool({ id
 
 The maintainer reads every pull request. Tools that are useful and safe get merged and go live on https://edgekit.app with credit to you. Anything that moves money gets an extra review before it ships, so it can take longer.
 
+## Bounties
+
+Each tool we merge earns **1 SOL**. Put your Solana wallet in the pull request description. Ideas sent on https://edgekit.app/#/contribute earn 0.25 SOL each if approved. The maintainer decides what's approved, pays by hand in SOL after approval, and pays one bounty per tool or idea; tools that copy one we already have or that someone sent first don't count. Approved and paid bounties are listed on the bounty board on that page.
+
 Questions: @FRZ_crypto on X.
